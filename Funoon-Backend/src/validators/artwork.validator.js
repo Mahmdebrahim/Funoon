@@ -1,61 +1,60 @@
-
-
-
 const { body } = require("express-validator");
+const M = require("../utils/messages");
 
 // Create artwork validation
 const createArtworkValidator = [
   body("title")
     .trim()
     .notEmpty()
-    .withMessage("Title is required")
+    .withMessage(M.validation.titleRequired)
     .isLength({ max: 100 })
-    .withMessage("Title cannot exceed 100 characters"),
+    .withMessage(M.validation.titleTooLong(100)),
 
   body("description")
     .trim()
     .notEmpty()
-    .withMessage("Description is required")
+    .withMessage(M.validation.descriptionRequired)
     .isLength({ max: 2000 })
-    .withMessage("Description cannot exceed 2000 characters"),
+    .withMessage(M.validation.descriptionTooLong(2000)),
 
   body("price")
     .notEmpty()
-    .withMessage("Price is required")
+    .withMessage(M.validation.priceRequired)
     .isFloat({ min: 1, max: 5000 })
-    .withMessage("سعر اللوحة يجب أن يكون بين 1 و 5,000 ر.س (حد أقصى مؤقت للمرحلة الحالية)"),
+    .withMessage(M.validation.priceRange),
 
   body("weight")
     .notEmpty()
-    .withMessage("Weight is required")
+    .withMessage(M.validation.weightRequired)
     .isFloat({ min: 0.1 })
-    .withMessage("Weight must be at least 0.1 KG"),
+    .withMessage(M.validation.weightMin),
 
   // ✅ validator واحد بيتعامل مع JSON string أو object
   body("dimensions").custom((value, { req }) => {
     // في الـ update، dimensions اختياري
     if (value === undefined && req.method === "PUT") return true;
-    if (!value) throw new Error("Dimensions are required");
+    if (!value) throw new Error(M.validation.dimensionsRequired);
 
     let dims;
     try {
       dims = typeof value === "string" ? JSON.parse(value) : value;
     } catch {
-      throw new Error("Invalid dimensions format");
+      throw new Error(M.validation.dimensionsInvalidFormat);
     }
 
     if (!dims.width || Number(dims.width) <= 0)
-      throw new Error("Width is required and must be greater than 0");
+      throw new Error(M.validation.widthInvalid);
     if (!dims.height || Number(dims.height) <= 0)
-      throw new Error("Height is required and must be greater than 0");
+      throw new Error(M.validation.heightInvalid);
     if (dims.depth !== undefined && Number(dims.depth) < 0)
-      throw new Error("Depth cannot be negative");
+      throw new Error(M.validation.depthInvalid);
 
     return true;
   }),
 
   body("category")
-    .optional()
+    .notEmpty()
+    .withMessage(M.validation.categoryRequired)
     .isIn([
       "فن البورتريه",
       "فن المناظر الطبيعية",
@@ -74,10 +73,11 @@ const createArtworkValidator = [
       "الفن المفاهيمي",
       "اخرى",
     ])
-    .withMessage("تصنيف غير صحيح"),
+    .withMessage(M.validation.categoryInvalid),
 
   body("paintType")
-    .optional()
+    .notEmpty()
+    .withMessage(M.validation.paintTypeRequired)
     .isIn([
       "ألوان الأكريليك",
       "الألوان الزيتية",
@@ -96,10 +96,11 @@ const createArtworkValidator = [
       "ألوان الزجاج",
       "اخرى",
     ])
-    .withMessage("نوع الألوان غير صحيح"),
+    .withMessage(M.validation.paintTypeInvalid),
 
   body("canvasThickness")
-    .optional()
+    .notEmpty()
+    .withMessage(M.validation.canvasThicknessRequired)
     .isIn([
       "خفيف: 180–250 جم/م²",
       "متوسط: 250–350 جم/م²",
@@ -107,18 +108,19 @@ const createArtworkValidator = [
       "ثقيل جدًا: 450–600 جم/م²",
       "فائق السماكة: 600 جم/م²",
     ])
-    .withMessage("سماكة قماش الكانفاس غير صحيحة"),
+    .withMessage(M.validation.canvasThicknessInvalid),
 
   body("dimensionType")
-    .optional()
+    .notEmpty()
+    .withMessage(M.validation.dimensionTypeRequired)
     .isIn(["2D", "3D"])
-    .withMessage("نوع أبعاد اللوحة غير صحيح"),
+    .withMessage(M.validation.dimensionTypeInvalid),
 
   body("medium")
     .optional()
     .trim()
     .isLength({ max: 100 })
-    .withMessage("الوسيط لا يمكن ان يتجاوز 100 حرف"),
+    .withMessage(M.validation.mediumTooLong(100)),
 
   body("tags")
     .optional()
@@ -128,10 +130,10 @@ const createArtworkValidator = [
           const parsed = JSON.parse(value);
           if (!Array.isArray(parsed)) throw new Error();
         } catch {
-          throw new Error("Tags must be a valid JSON array");
+          throw new Error(M.validation.tagsInvalidArray);
         }
       } else if (!Array.isArray(value)) {
-        throw new Error("Tags must be an array");
+        throw new Error(M.validation.tagsInvalidArray);
       }
       return true;
     }),
@@ -143,41 +145,41 @@ const updateArtworkValidator = [
     .optional()
     .trim()
     .isLength({ max: 100 })
-    .withMessage("Title cannot exceed 100 characters"),
+    .withMessage(M.validation.titleTooLong(100)),
 
   body("description")
     .optional()
     .trim()
     .isLength({ max: 2000 })
-    .withMessage("Description cannot exceed 2000 characters"),
+    .withMessage(M.validation.descriptionTooLong(2000)),
 
   body("price")
     .optional()
     .isFloat({ min: 1, max: 5000 })
-    .withMessage("سعر اللوحة يجب أن يكون بين 1 و 5,000 ر.س (حد أقصى مؤقت للمرحلة الحالية)"),
+    .withMessage(M.validation.priceRange),
 
   body("weight")
     .optional()
     .isFloat({ min: 0.1 })
-    .withMessage("Weight must be at least 0.1 KG"),
+    .withMessage(M.validation.weightMin),
 
   body("dimensions").custom((value, { req }) => {
     if (value === undefined && req.method === "PUT") return true;
-    if (!value) throw new Error("Dimensions are required");
+    if (!value) throw new Error(M.validation.dimensionsRequired);
 
     let dims;
     try {
       dims = typeof value === "string" ? JSON.parse(value) : value;
     } catch {
-      throw new Error("Invalid dimensions format");
+      throw new Error(M.validation.dimensionsInvalidFormat);
     }
 
     if (!dims.width || Number(dims.width) <= 0)
-      throw new Error("Width is required and must be greater than 0");
+      throw new Error(M.validation.widthInvalid);
     if (!dims.height || Number(dims.height) <= 0)
-      throw new Error("Height is required and must be greater than 0");
+      throw new Error(M.validation.heightInvalid);
     if (dims.depth !== undefined && Number(dims.depth) < 0)
-      throw new Error("Depth cannot be negative");
+      throw new Error(M.validation.depthInvalid);
 
     return true;
   }),
@@ -202,7 +204,7 @@ const updateArtworkValidator = [
       "الفن المفاهيمي",
       "اخرى",
     ])
-    .withMessage("Invalid category"),
+    .withMessage(M.validation.categoryInvalid),
 
   body("paintType")
     .optional()
@@ -224,7 +226,7 @@ const updateArtworkValidator = [
       "ألوان الزجاج",
       "اخرى",
     ])
-    .withMessage("نوع الألوان غير صحيح"),
+    .withMessage(M.validation.paintTypeInvalid),
 
   body("canvasThickness")
     .optional()
@@ -235,18 +237,18 @@ const updateArtworkValidator = [
       "ثقيل جدًا: 450–600 جم/م²",
       "فائق السماكة: 600 جم/م²",
     ])
-    .withMessage("Invalid canvas thickness"),
+    .withMessage(M.validation.canvasThicknessInvalid),
 
   body("dimensionType")
     .optional()
     .isIn(["2D", "3D"])
-    .withMessage("Invalid dimension type"),
+    .withMessage(M.validation.dimensionTypeInvalid),
 
   body("medium")
     .optional()
     .trim()
     .isLength({ max: 100 })
-    .withMessage("Medium cannot exceed 100 characters"),
+    .withMessage(M.validation.mediumTooLong(100)),
 
   body("tags")
     .optional()
@@ -256,10 +258,10 @@ const updateArtworkValidator = [
           const parsed = JSON.parse(value);
           if (!Array.isArray(parsed)) throw new Error();
         } catch {
-          throw new Error("Tags must be a valid JSON array");
+          throw new Error(M.validation.tagsInvalidArray);
         }
       } else if (!Array.isArray(value)) {
-        throw new Error("Tags must be an array");
+        throw new Error(M.validation.tagsInvalidArray);
       }
       return true;
     }),

@@ -13,6 +13,7 @@ class MoyasarService {
 
     this.axiosInstance = axios.create({
       baseURL: this.baseUrl,
+      timeout: 30000,
       headers: {
         Authorization: this.authHeader,
         "Content-Type": "application/json",
@@ -30,7 +31,7 @@ class MoyasarService {
         amount: invoiceData.amount,
         currency: "SAR",
         description: invoiceData.description,
-        callback_url: invoiceData.callbackUrl,
+        // callback_url: invoiceData.callbackUrl,
         success_url: invoiceData.successUrl,
         back_url: invoiceData.backUrl,
         metadata: invoiceData.metadata,
@@ -175,6 +176,8 @@ class MoyasarService {
 
   async refundPayment(paymentId, refundData = {}) {
     try {
+      // 🧪 TEMPORARY: Mock failure for testing
+      // throw new Error("Mock Moyasar failure for testing");
       const payload = {
         amount: refundData.amount, // بالهللات (لو مش موجود = full refund)
         reason: refundData.reason || "Order cancelled by buyer",

@@ -1,11 +1,12 @@
 const { body } = require("express-validator");
+const M = require("../utils/messages");
 
 const toggleFavoriteValidator = [
   body("artworkId")
     .notEmpty()
-    .withMessage("Artwork ID is required")
+    .withMessage(M.validation.artworkIdRequired)
     .isMongoId()
-    .withMessage("Invalid artwork ID"),
+    .withMessage(M.validation.artworkIdInvalid),
 ];
 
 module.exports = { toggleFavoriteValidator };

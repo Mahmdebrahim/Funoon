@@ -20,7 +20,6 @@ const artworkViewSchema = new mongoose.Schema(
     viewedAt: {
       type: Date,
       default: Date.now,
-      index: true,
     },
     expiresAt: {
       type: Date,

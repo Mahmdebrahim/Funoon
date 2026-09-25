@@ -10,8 +10,9 @@ export const useMySubscription = () => {
     queryKey: ["mySubscription"],
     queryFn: subscriptionsService.getMySubscription,
     enabled: isAuthenticated,
-    staleTime: 2 * 60 * 1000,
-    retry: false, 
+    staleTime: 0,
+    refetchOnMount: true,
+    retry: false,
   });
 };
 

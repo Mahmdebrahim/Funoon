@@ -1,18 +1,15 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const M = require("../utils/messages");
 
 // ─── Sub-Schemas ────────────────────────────────────────────────────────────
-
 const addressSchema = new mongoose.Schema(
   {
-    // ✅ كل الحقول اختيارية - المستخدم يضيفها لاحقاً
     street: { type: String, trim: true },
     city: { type: String, trim: true },
     district: { type: String, trim: true },
     zipCode: { type: String, trim: true },
     country: { type: String, default: "SA", trim: true },
-
-    // حقول جديدة للشحن (اختيارية)
     buildingNo: { type: String, trim: true },
     shortAddressCode: { type: String, trim: true },
     secondaryAddressNumber: { type: String, trim: true },
@@ -41,14 +38,15 @@ const subscriptionSchema = new mongoose.Schema(
     // ✅ Cron Job fields
     reminderSent: { type: Boolean, default: false },
     autoRenew: { type: Boolean, default: true },
+    
+    // ✅ NEW: Smart reminders tracking
+    lastReminderSentAt: { type: Date, default: null },
+    lastReminderDaysLeft: { type: Number, default: null },
   },
   { _id: false },
 );
 
 // ─── Plan Config (Single Source of Truth) ───────────────────────────────────
-
-// ─── Plan Config (Single Source of Truth) ───────────────────────────────────
-
 const PLAN_CONFIG = {
   opal_classic: {
     id: "opal_classic",
@@ -133,29 +131,33 @@ const PLAN_CONFIG = {
 };
 
 // ─── Main Schema ─────────────────────────────────────────────────────────────
-
 const userSchema = new mongoose.Schema(
   {
-    name: { type: String, required: [true, "Name is required"], trim: true },
+    name: {
+      type: String,
+      required: [true, M.validation.nameRequired],
+      trim: true,
+    },
     email: {
       type: String,
-      required: [true, "Email is required"],
+      required: [true, M.validation.emailRequired],
       unique: true,
       lowercase: true,
       trim: true,
-      match: [/^\S+@\S+\.\S+$/, "Please enter a valid email"],
+      match: [/^\S+@\S+\.\S+$/, M.validation.emailInvalid],
     },
     password: {
       type: String,
-      required: [true, "Password is required"],
-      minlength: [8, "Password must be at least 8 characters"],
-      select: false, // Never returned in queries by default
+      required: [true, M.validation.passwordRequired],
+      minlength: [8, M.validation.passwordMinLength(8)],
+      select: false, 
     },
     phone: {
       type: String,
       trim: true,
       unique: true,
-      match: [/^[0-9+\s-]{7,15}$/, "Please enter a valid phone number"],
+      sparse: true,
+      match: [/^[0-9+\s-]{7,15}$/, M.validation.phoneInvalid],
     },
     role: {
       type: String,
@@ -179,12 +181,15 @@ const userSchema = new mongoose.Schema(
 
     // Artist-only fields
     bio: { type: String, maxlength: 500 },
+    // ✅ Free shipping quota counter
+    freeShippingUsed: { type: Number, default: 0 },
     // Custom Profile (Plus + Prestige)
     coverImage: { type: String, default: null },
     socialLinks: {
       instagram: { type: String, trim: true },
       facebook: { type: String, trim: true },
       twitter: { type: String, trim: true },
+      snapchat: { type: String, trim: true },
       website: { type: String, trim: true },
     },
 
@@ -232,8 +237,10 @@ const userSchema = new mongoose.Schema(
 
 // userSchema.index({ email: 1 });
 userSchema.index({ role: 1 });
+userSchema.index({ createdAt: -1, role: 1 });
 userSchema.index({ "subscription.isActive": 1, "subscription.endDate": 1 });
 userSchema.index({ "bankDetails.iban": 1 }, { sparse: true });
+userSchema.index({ isBanned: 1 });
 
 // ─── Pre-save: Hash Password ──────────────────────────────────────────────────
 
@@ -262,11 +269,9 @@ userSchema.methods.comparePassword = async function (enteredPassword) {
 
 // Check if subscription is currently active
 userSchema.methods.hasActiveSubscription = function () {
-  return (
-    this.subscription.isActive &&
-    this.subscription.endDate &&
-    this.subscription.endDate > new Date()
-  );
+  if (!this.subscription?.isActive) return false;
+  if (!this.subscription?.endDate) return false;
+  return new Date(this.subscription.endDate) > new Date();
 };
 
 userSchema.methods.hasFeature = function (featureName) {

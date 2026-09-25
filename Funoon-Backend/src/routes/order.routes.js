@@ -20,6 +20,7 @@ router.patch("/:orderId/cancel", protect, orderController.cancelOrder);
 router.get("/my-orders", protect, orderController.getMyOrders);
 router.get("/my-sales", protect, orderController.getMySales);
 router.get("/:id", protect, orderController.getOrderById);
+router.get("/by-payment/:paymentId", protect, orderController.getOrderByPaymentId);
 router.patch(
   "/:orderId/confirm-delivery",
   protect,

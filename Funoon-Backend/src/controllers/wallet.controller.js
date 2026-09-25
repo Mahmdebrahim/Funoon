@@ -2,6 +2,7 @@ const Wallet = require("../models/Wallet");
 const Transaction = require("../models/Transaction");
 const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
+const M = require("../utils/messages");
 
 // @desc    Get my wallet balance
 // @route   GET /api/v1/wallet
@@ -17,7 +18,7 @@ const getMyWallet = catchAsync(async (req, res, next) => {
         totalEarned: 0,
         totalWithdrawn: 0,
       },
-      "No wallet found",
+      M.wallet.noWalletFound,
     );
   }
 
@@ -28,7 +29,7 @@ const getMyWallet = catchAsync(async (req, res, next) => {
       totalEarned: wallet.totalEarned,
       totalWithdrawn: wallet.totalWithdrawn,
     },
-    "Wallet retrieved",
+    M.wallet.retrieved,
   );
 });
 
@@ -62,7 +63,7 @@ const getMyTransactions = catchAsync(async (req, res, next) => {
         pages: Math.ceil(total / Number(limit)),
       },
     },
-    "Transactions retrieved",
+    M.wallet.transactionsRetrieved,
   );
 });
 

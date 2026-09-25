@@ -68,6 +68,11 @@ export const NOTIFICATION_META = {
     color: "text-amber-600",
     bg: "bg-amber-50",
   },
+  SUBSCRIPTION_ACTIVATED:{
+    icon:CheckCircle2,
+    color: "text-blue-600", 
+    bg: "bg-blue-50"
+  },
   ARTWORK_SUBMITTED: {
     icon: Clock,
     color: "text-amber-600",

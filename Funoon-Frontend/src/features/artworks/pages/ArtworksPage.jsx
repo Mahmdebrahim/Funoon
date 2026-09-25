@@ -41,9 +41,9 @@ const SIZE_OPTIONS = [
 
 const RATING_OPTIONS = [
     { value: 5, label: '5 نجوم', stars: 5 },
-    { value: 4, label: '4 نجوم فأكثر', stars: 4 },
-    { value: 3, label: '3 نجوم فأكثر', stars: 3 },
-    { value: 2, label: '2 نجوم فأكثر', stars: 2 },
+    { value: 4, label: 'أو اكثر', stars: 4 },
+    { value: 3, label: 'أو اكثر', stars: 3 },
+    { value: 2, label: 'أو اكثر', stars: 2 },
 ]
 
 // ═══════════════════════════════════════════════════
@@ -114,6 +114,8 @@ export default function BrowseArtworksPage() {
         staleTime: 5 * 60 * 1000,
     })
 
+    console.log(data)
+
     const { data: filterOptions } = useQuery({
         queryKey: ['filterOptions'],
         queryFn: artworksService.getFilterOptions,
@@ -158,7 +160,7 @@ export default function BrowseArtworksPage() {
 
                         <div className="flex flex-col sm:flex-row gap-3">
                             <div className="relative flex-1 sm:w-64">
-                                <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant pointer-events-none" strokeWidth={1.5} />
+                                <Search className="absolute right-3 top-5 -translate-y-1/2 w-4 h-4 text-on-surface-variant pointer-events-none" strokeWidth={1.5} />
                                 <input
                                     type="text"
                                     value={filters.search}
@@ -167,7 +169,7 @@ export default function BrowseArtworksPage() {
                                     className="w-full pr-10 pl-10 py-2.5 bg-surface-container-low border border-outline-variant/50 text-sm font-body focus:outline-none focus:border-secondary"
                                 />
                                 {filters.search && (
-                                    <button onClick={() => setFilter('search', '')} className="absolute left-3 top-1/2 -translate-y-1/2">
+                                    <button onClick={() => setFilter('search', '')} className="absolute left-3 top-5 -translate-y-1/2">
                                         <X className="w-4 h-4" strokeWidth={1.5} />
                                     </button>
                                 )}

@@ -7,14 +7,18 @@ const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
 const Order = require("../models/Order");
 const User = require("../models/User");
+const RefreshToken = require("../models/RefreshToken");
 const Cart = require("../models/Cart");
 const AuditLog = require("../models/AuditLog");
 const Artwork = require("../models/Artwork");
 const BankAccount = require("../models/BankAccount");
 const SubscriptionPayment = require("../models/SubscriptionPayment");
+const FileUploadService = require("../services/file-upload.service");
 const eventEmitter = require("../events/event-emitter");
 const EVENTS = require("../events/events");
-
+const M = require("../utils/messages");
+const logger = require("../utils/logger");
+const MoyasarService = require("../services/payment/moyasar.service");
 // ═══════════════════════════════════════════════════
 //* Withdrawals
 // ═══════════════════════════════════════════════════
@@ -30,7 +34,8 @@ const getAllWithdrawals = catchAsync(async (req, res) => {
     .populate("user", "name email phone")
     .sort({ createdAt: -1 })
     .skip(skip)
-    .limit(Number(limit));
+    .limit(Number(limit))
+    .lean();
 
   const total = await Withdrawal.countDocuments(filter);
 
@@ -43,7 +48,6 @@ const getAllWithdrawals = catchAsync(async (req, res) => {
       const accounts = await BankAccount.find({ user: { $in: userIds } });
       for (const acc of accounts) {
         const uid = acc.user.toString();
-        // نفضّل الموثّق، ولو مفيش نخد الأحدث
         if (
           !bankByUser[uid] ||
           (acc.isVerified && !bankByUser[uid].isVerified)
@@ -57,7 +61,7 @@ const getAllWithdrawals = catchAsync(async (req, res) => {
   }
 
   const result = withdrawals.map((w) => ({
-    ...w.toObject(),
+    ...w,
     bankAccount: bankByUser[w.user?._id?.toString()] || null,
   }));
 
@@ -80,7 +84,7 @@ const getAllWithdrawals = catchAsync(async (req, res) => {
 // @route   PUT /api/v1/admin/withdrawals/:id/approve
 const approveWithdrawal = catchAsync(async (req, res) => {
   const withdrawal = await Withdrawal.findById(req.params.id);
-  if (!withdrawal) throw new NotFoundError("Withdrawal not found");
+  if (!withdrawal) throw new NotFoundError(M.admin.withdrawalNotFound);
 
   if (withdrawal.status !== "PENDING") {
     throw new BadRequestError(
@@ -125,11 +129,11 @@ const markWithdrawalAsPaid = catchAsync(async (req, res) => {
   const { transferReference } = req.body;
 
   if (!transferReference) {
-    throw new BadRequestError("Transfer reference is required");
+    throw new BadRequestError(M.admin.transferReferenceRequired);
   }
 
   const withdrawal = await Withdrawal.findById(req.params.id);
-  if (!withdrawal) throw new NotFoundError("Withdrawal not found");
+  if (!withdrawal) throw new NotFoundError(M.admin.withdrawalNotFound);
 
   if (withdrawal.status !== "APPROVED") {
     throw new BadRequestError(
@@ -148,7 +152,7 @@ const markWithdrawalAsPaid = catchAsync(async (req, res) => {
     amount: withdrawal.amount,
     transferReference,
   });
-  
+
   await AuditLog.create([
     {
       admin: req.user._id,
@@ -173,14 +177,14 @@ const rejectWithdrawal = catchAsync(async (req, res) => {
   const { reason } = req.body;
 
   if (!reason) {
-    throw new BadRequestError("Rejection reason is required");
+    throw new BadRequestError(M.admin.rejectionReasonRequired);
   }
 
   const withdrawal = await Withdrawal.findById(req.params.id);
-  if (!withdrawal) throw new NotFoundError("Withdrawal not found");
+  if (!withdrawal) throw new NotFoundError(M.admin.withdrawalNotFound);
 
   if (withdrawal.status !== "PENDING") {
-    throw new BadRequestError("Can only reject pending withdrawal requests");
+    throw new BadRequestError(M.admin.withdrawalCanOnlyRejectPending);
   }
 
   const session = await mongoose.startSession();
@@ -211,7 +215,7 @@ const rejectWithdrawal = catchAsync(async (req, res) => {
     });
 
     if (!wallet) {
-      throw new NotFoundError("Wallet not found for this user");
+      throw new NotFoundError(M.admin.walletNotFoundForUser);
     }
 
     await Transaction.create(
@@ -222,7 +226,8 @@ const rejectWithdrawal = catchAsync(async (req, res) => {
           user: withdrawal.user,
           type: "ADJUSTMENT",
           amount: withdrawal.amount,
-          description: `Withdrawal rejected - amount refunded: ${withdrawal.amount} SAR. Reason: ${reason}`,
+          // description: `Withdrawal rejected - amount refunded: ${withdrawal.amount} SAR. Reason: ${reason}`,
+          description: `طلب سحب مرفوض - تم رد المبلغ: ${withdrawal.amount} ر.س${reason ? `. السبب: ${reason}` : ""}`,
           balanceAfter: {
             available: wallet.balance.available,
             pending: wallet.balance.pending,
@@ -303,8 +308,10 @@ const getWithdrawalsSummary = catchAsync(async (req, res) => {
 // @route   PATCH /api/v1/admin/orders/:orderId/hold
 const holdOrderFunds = catchAsync(async (req, res) => {
   const { reason } = req.body;
-  const order = await Order.findById(req.params.orderId);
-  if (!order) throw new NotFoundError("Order not found");
+  const order = await Order.findById(req.params.orderId).populate(
+    "artist buyer",
+  );
+  if (!order) throw new NotFoundError(M.orders.notFound);
 
   if (order.fundsReleased) {
     throw new BadRequestError("الأموال أُطلقت بالفعل، لا يمكن تجميدها");
@@ -314,7 +321,6 @@ const holdOrderFunds = catchAsync(async (req, res) => {
     throw new BadRequestError("الطلب مجمّد بالفعل");
   }
 
-  // ✅ guard: التجميد مسموح بس في DELIVERED (الفلوس مهددة بالإطلاق)
   if (order.status !== "DELIVERED") {
     throw new BadRequestError(
       `لا يمكن تجميد الطلب في الحالة الحالية (${order.status}). التجميد متاح فقط بعد التوصيل وقبل الإطلاق.`,
@@ -324,6 +330,7 @@ const holdOrderFunds = catchAsync(async (req, res) => {
   order.onHold = true;
   order.holdReason = reason || "بلاغ من الدعم";
   await order.save();
+
   await AuditLog.create([
     {
       admin: req.user._id,
@@ -338,14 +345,28 @@ const holdOrderFunds = catchAsync(async (req, res) => {
     },
   ]);
 
+  // ✅ إشعار للفنان
+  eventEmitter.safeEmit(EVENTS.ORDER_HELD, {
+    orderId: order._id,
+    orderNumber: order._id.toString().slice(-6).toUpperCase(),
+    artistId: order.artist._id,
+    artistEmail: order.artist.email,
+    artistName: order.artist.name,
+    buyerName: order.buyer?.name,
+    reason: order.holdReason,
+    amount: order.financials.totalArtistEarning,
+  });
+
   return ApiResponse.success(res, order, "تم تجميد الطلب — لن يُطلق تلقائياً");
 });
 
 // @desc    فك التجميد — يستأنف المسار الطبيعي (cron الـ 72 ساعة)
 // @route   PATCH /api/v1/admin/orders/:orderId/unhold
 const unholdOrderFunds = catchAsync(async (req, res) => {
-  const order = await Order.findById(req.params.orderId);
-  if (!order) throw new NotFoundError("Order not found");
+  const order = await Order.findById(req.params.orderId).populate(
+    "artist buyer",
+  );
+  if (!order) throw new NotFoundError(M.orders.notFound);
 
   if (!order.onHold) {
     throw new BadRequestError("الطلب غير مجمّد");
@@ -358,6 +379,7 @@ const unholdOrderFunds = catchAsync(async (req, res) => {
   order.onHold = false;
   order.holdReason = null;
   await order.save();
+
   await AuditLog.create([
     {
       admin: req.user._id,
@@ -369,10 +391,21 @@ const unholdOrderFunds = catchAsync(async (req, res) => {
     },
   ]);
 
+  // ✅ إشعار للفنان
+  eventEmitter.safeEmit(EVENTS.ORDER_UNHELD, {
+    orderId: order._id,
+    orderNumber: order._id.toString().slice(-6).toUpperCase(),
+    artistId: order.artist._id,
+    artistEmail: order.artist.email,
+    artistName: order.artist.name,
+    buyerName: order.buyer?.name,
+    amount: order.financials.totalArtistEarning,
+  });
+
   return ApiResponse.success(
     res,
     order,
-    "تم فك التجميد — سيستأنف مسار الإطلاق الطبيعي (72 ساعة بعد التوصيل)",
+    "تم فك التجميد — سيستأنف مسار الإطلاق الطبيعي",
   );
 });
 
@@ -380,7 +413,7 @@ const unholdOrderFunds = catchAsync(async (req, res) => {
 // @route   PATCH /api/v1/admin/orders/:orderId/release
 const releaseOrderFunds = catchAsync(async (req, res) => {
   const order = await Order.findById(req.params.orderId);
-  if (!order) throw new NotFoundError("Order not found");
+  if (!order) throw new NotFoundError(M.orders.notFound);
 
   if (order.fundsReleased) {
     throw new BadRequestError("الأموال أُطلقت بالفعل");
@@ -418,7 +451,7 @@ const releaseOrderFunds = catchAsync(async (req, res) => {
             user: order.artist,
             type: "CREDIT_RELEASE",
             amount: order.financials.totalArtistEarning,
-            description: `إطلاق يدوي لأموال الطلب #${order._id} بواسطة الأدمن`,
+            description: `إطلاق يدوي لأموال الطلب #${order._id.toString().slice(-6).toUpperCase()} بواسطة الأدمن`,
             balanceAfter: {
               available: wallet.balance.available,
               pending: wallet.balance.pending,
@@ -468,25 +501,30 @@ const getAdminOrders = catchAsync(async (req, res) => {
   const { status, search, hold, page = 1, limit = 20 } = req.query;
   const filter = {};
 
+  // ✅ استبعاد: الطلبات اللي لسه ما اتدفعتش + الملغية اللي ملهاش دفع
+  // ده بيشيل: expired_pending_order, expired_jit_cleanup, superseded_by_new_checkout,
+  // وأي canceled قبل الدفع
+  filter.$nor = [
+    { status: "PENDING_PAYMENT" },
+    { status: "CANCELLED", "payment.paidAt": null },
+  ];
+
   if (status && status !== "all") filter.status = status;
   if (hold === "true") {
     filter.onHold = true;
     filter.fundsReleased = false;
   }
 
-  // ✅ بحث محسّن: ID جزئي (آخر 6 خانات) + أسماء المشتري/الفنان
   if (search && search.trim()) {
     const q = search.trim();
     const qLower = q.toLowerCase();
 
-    // بحث بالأسماء
     const matchedUsers = await User.find({
       name: { $regex: q, $options: "i" },
     }).select("_id");
 
     const or = [];
 
-    // مطابقة جزئية على الـ ObjectId (يشتغل مع أي جزء منه)
     or.push({
       $expr: {
         $ne: [
@@ -501,18 +539,27 @@ const getAdminOrders = catchAsync(async (req, res) => {
       or.push({ buyer: { $in: ids } }, { artist: { $in: ids } });
     }
 
-    filter.$or = or;
+    if (filter.$nor) {
+      filter.$and = [{ $nor: filter.$nor }, { $or: or }];
+      delete filter.$nor;
+    } else {
+      filter.$or = or;
+    }
   }
 
   const skip = (Number(page) - 1) * Number(limit);
 
   const [orders, total] = await Promise.all([
     Order.find(filter)
+      .select(
+        "status financials createdAt buyer artist shipping payment onHold fundsReleased cancellationReason cancelledAt refundStatus adminOverrideReason refundedAmount refundedAt",
+      )
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(Number(limit))
-      .populate("buyer", "name email phone")
-      .populate("artist", "name email"),
+      .populate("buyer", "name email phone isBanned")
+      .populate("artist", "name email isBanned")
+      .lean(),
     Order.countDocuments(filter),
   ]);
 
@@ -528,6 +575,425 @@ const getAdminOrders = catchAsync(async (req, res) => {
       },
     },
     "Admin orders retrieved",
+  );
+});
+
+// @desc    Force cancel order + refund (admin) — للطلبات قبل الشحن فقط
+// @route   POST /api/v1/admin/orders/:orderId/force-cancel
+// @access  Private (Admin)
+// const forceCancelOrder = catchAsync(async (req, res) => {
+//   const { reason } = req.body;
+//   if (!reason || !reason.trim()) {
+//     throw new BadRequestError("سبب الإلغاء مطلوب");
+//   }
+
+//   const order = await Order.findById(req.params.orderId);
+//   if (!order) throw new NotFoundError(M.orders.notFound);
+
+//   if (!["PAID", "PROCESSING"].includes(order.status)) {
+//     throw new BadRequestError(
+//       `لا يمكن إلغاء طلب بحالة ${order.status} — الإلغاء الإداري متاح فقط قبل الشحن (PAID / PROCESSING)`,
+//     );
+//   }
+
+//   if (order.refundStatus === "REFUNDED" || order.refundStatus === "COMPLETED") {
+//     throw new BadRequestError("الطلب مسترد بالفعل");
+//   }
+
+//   const wasPaid = order.status === "PAID" || order.status === "PROCESSING";
+
+//   // ═══════════════════════════════════════════════════
+//   // ✅ Moyasar Refund (الأول — قبل الـ transaction)
+//   // ═══════════════════════════════════════════════════
+//   let refundOk = false;
+//   let refundResult = null;
+
+//   if (wasPaid && order.payment?.paymentId) {
+//     try {
+//       refundResult = await MoyasarService.refundPayment(
+//         order.payment.paymentId,
+//         {
+//           amount: Math.round(order.financials.totalAmount * 100),
+//           reason: `Admin cancellation: ${reason}`,
+//         },
+//       );
+//       refundOk = true;
+//       logger.info(`✅ Admin refund initiated: ${refundResult.id}`);
+//     } catch (err) {
+//       logger.error(`❌ Refund failed for order ${order._id}: ${err.message}`);
+//     }
+//   }
+
+//   // ═══════════════════════════════════════════════════
+//   // ✅ DB Transaction: cancel + unmark + quota reverse + wallet reverse + audit
+//   // ═══════════════════════════════════════════════════
+//   const session = await mongoose.startSession();
+//   session.startTransaction();
+
+//   try {
+//     // 1. إلغاء الطلب
+//     order.status = "CANCELLED";
+//     order.cancellationReason = `إلغاء بواسطة الإدارة: ${reason}`;
+//     order.cancelledBy = "admin";
+//     order.cancelledAt = new Date();
+//     order.adminOverrideBy = req.user._id;
+//     order.adminOverrideAt = new Date();
+//     order.adminOverrideReason = reason;
+//     order.refundStatus = refundOk ? "REFUNDED" : "FAILED";
+//     order.refundRequestedAt = new Date();
+//     await order.save({ session });
+
+//     // 2. ✅ رجوع اللوحات للسوق
+//     for (const item of order.items) {
+//       await Artwork.findOneAndUpdate(
+//         { _id: item.artwork },
+//         { isSold: false, reservedBy: null, reservedUntil: null },
+//         { session },
+//       );
+//       logger.info(`✅ Artwork ${item.artwork} unmarked by admin force-cancel`);
+//     }
+
+//     // 3. ✅ Reverse Free Shipping Quota (لو Prestige + شحن مجاني)
+//     if (order.financials?.platformShippingExpense > 0 && order.artist) {
+//       const updatedArtist = await User.findOneAndUpdate(
+//         {
+//           _id: order.artist,
+//           "subscription.plan": "opal_prestige",
+//           freeShippingUsed: { $gt: 0 },
+//         },
+//         { $inc: { freeShippingUsed: -1 } },
+//         { new: true, session },
+//       );
+//       if (updatedArtist) {
+//         logger.info(
+//           `🔄 Free shipping quota reversed for artist ${order.artist} (admin force-cancel)`,
+//         );
+//       }
+//     }
+
+//     // 4. ✅ Reverse wallet pending (بس لو كان PAID)
+//     if (wasPaid) {
+//       const wallet = await Wallet.findOne({ user: order.artist }).session(
+//         session,
+//       );
+//       if (
+//         wallet &&
+//         wallet.balance.pending >= order.financials.totalArtistEarning
+//       ) {
+//         await wallet.debitPending(order.financials.totalArtistEarning, session);
+//         await Transaction.create(
+//           [
+//             {
+//               wallet: wallet._id,
+//               order: order._id,
+//               user: order.artist,
+//               type: "DEBIT_REFUND",
+//               amount: -order.financials.totalArtistEarning,
+//               description: `استرداد إداري - طلب ملغي #${order._id.toString().slice(-6).toUpperCase()}`,
+//               balanceAfter: {
+//                 available: wallet.balance.available,
+//                 pending: wallet.balance.pending,
+//               },
+//               status: "COMPLETED",
+//             },
+//           ],
+//           { session },
+//         );
+//         logger.info(
+//           `✅ Wallet reversed for order ${order._id} (admin force-cancel)`,
+//         );
+//       } else if (wallet) {
+//         logger.warn(
+//           `⚠️ Wallet pending insufficient for admin reversal on order ${order._id}`,
+//         );
+//       }
+//     }
+
+//     // 5. ✅ Audit log
+//     await AuditLog.create(
+//       [
+//         {
+//           admin: req.user._id,
+//           action: "FORCE_CANCEL_ORDER",
+//           targetType: "order",
+//           targetId: order._id,
+//           details: {
+//             reason,
+//             amount: order.financials.totalAmount,
+//             prevStatus: "PAID",
+//             refundInitiated: refundOk,
+//             walletReversed: wasPaid,
+//             quotaReversed: order.financials?.platformShippingExpense > 0,
+//           },
+//           ip: req.ip,
+//         },
+//       ],
+//       { session },
+//     );
+
+//     await session.commitTransaction();
+//     session.endSession();
+//   } catch (error) {
+//     if (session.inTransaction()) await session.abortTransaction();
+//     session.endSession();
+//     logger.error(`❌ Force cancel transaction error:`, error);
+//     throw error;
+//   }
+
+//   // 6. ✅ Event للإشعارات (buyer + artist)
+//   if (EVENTS?.ORDER_CANCELLED) {
+//     eventEmitter.safeEmit(EVENTS.ORDER_CANCELLED, {
+//       buyerId: order.buyer,
+//       artistId: order.artist,
+//       orderId: order._id,
+//       orderNumber: order._id.toString().slice(-6).toUpperCase(),
+//       totalAmount: order.financials.totalAmount,
+//       reason: "admin_force_cancel",
+//       refundInitiated: refundOk,
+//       adminReason: reason,
+//     });
+//   }
+
+//   return ApiResponse.success(
+//     res,
+//     {
+//       orderId: order._id,
+//       refundInitiated: refundOk,
+//       refundStatus: order.refundStatus,
+//     },
+//     refundOk
+//       ? "تم إلغاء الطلب وبدء الاسترداد للمشتری وعكس محفظة الفنان"
+//       : "تم إلغاء الطلب — فشل الاسترداد التلقائي، نفّذه يدوياً من داشبورد Moyasar",
+//   );
+// });
+
+//! new test refunded status
+const forceCancelOrder = catchAsync(async (req, res) => {
+  const { reason } = req.body;
+  if (!reason || !reason.trim()) {
+    throw new BadRequestError("سبب الإلغاء مطلوب");
+  }
+
+  const order = await Order.findById(req.params.orderId);
+  if (!order) throw new NotFoundError(M.orders.notFound);
+
+  if (!["PAID", "PROCESSING"].includes(order.status)) {
+    throw new BadRequestError(
+      `لا يمكن إلغاء طلب بحالة ${order.status} — الإلغاء الإداري متاح فقط قبل الشحن (PAID / PROCESSING)`,
+    );
+  }
+
+  if (order.refundStatus === "REFUNDED" || order.refundStatus === "COMPLETED") {
+    throw new BadRequestError("الطلب مسترد بالفعل");
+  }
+
+  const wasPaid = order.status === "PAID" || order.status === "PROCESSING";
+
+  // ═══════════════════════════════════════════════════
+  // ✅ Moyasar Refund مع Retry Logic (3 attempts)
+  // ═══════════════════════════════════════════════════
+  let refundOk = false;
+  let refundResult = null;
+  let lastError = null;
+
+  if (wasPaid && order.payment?.paymentId) {
+    const MAX_ATTEMPTS = 3;
+    const DELAYS = [0, 5000, 10000]; // 0, 5s, 10s
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      if (DELAYS[attempt - 1] > 0) {
+        logger.info(
+          `⏳ Admin refund: waiting ${DELAYS[attempt - 1] / 1000}s before retry ${attempt}...`,
+        );
+        await new Promise((r) => setTimeout(r, DELAYS[attempt - 1]));
+      }
+
+      try {
+        logger.info(
+          `💰 Admin refund attempt ${attempt}/${MAX_ATTEMPTS} for order ${order._id}`,
+        );
+        refundResult = await MoyasarService.refundPayment(
+          order.payment.paymentId,
+          {
+            amount: Math.round(order.financials.totalAmount * 100),
+            reason: `Admin cancellation: ${reason}`,
+          },
+        );
+        refundOk = true;
+        logger.info(
+          `✅ Admin refund succeeded on attempt ${attempt}: ${refundResult.id}`,
+        );
+        break;
+      } catch (err) {
+        lastError = err.message;
+        logger.error(
+          `❌ Admin refund attempt ${attempt} failed for order ${order._id}: ${err.message}`,
+        );
+      }
+    }
+
+    // ✅ لو فشل بعد 3 محاولات → alert للأدمن
+    if (!refundOk) {
+      logger.error(
+        `🚨 CRITICAL: Admin refund failed after ${MAX_ATTEMPTS} attempts. ` +
+          `Order ID: ${order._id}, Payment ID: ${order.payment.paymentId}, ` +
+          `Amount: ${order.financials.totalAmount} SAR. ` +
+          `Manual refund required! Last error: ${lastError}`,
+      );
+
+      eventEmitter.safeEmit(EVENTS.REFUND_FAILED, {
+        paymentId: order.payment.paymentId,
+        amount: order.financials.totalAmount,
+        reason: "admin_force_cancel",
+        error: lastError,
+        orderIds: [order._id.toString()],
+        adminId: req.user._id,
+        adminName: req.user.name,
+        adminReason: reason,
+      });
+    }
+  }
+
+  // ═══════════════════════════════════════════════════
+  // ✅ DB Transaction (زي ما هو)
+  // ═══════════════════════════════════════════════════
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    // 1. إلغاء الطلب
+    order.status = "CANCELLED";
+    order.cancellationReason = `إلغاء بواسطة الإدارة: ${reason}`;
+    order.cancelledBy = "admin";
+    order.cancelledAt = new Date();
+    order.adminOverrideBy = req.user._id;
+    order.adminOverrideAt = new Date();
+    order.adminOverrideReason = reason;
+    order.refundStatus = refundOk ? "REFUNDED" : "FAILED";
+    order.refundRequestedAt = new Date();
+    await order.save({ session });
+
+    // 2. رجوع اللوحات للسوق
+    for (const item of order.items) {
+      await Artwork.findOneAndUpdate(
+        { _id: item.artwork },
+        { isSold: false, reservedBy: null, reservedUntil: null },
+        { session },
+      );
+      logger.info(`✅ Artwork ${item.artwork} unmarked by admin force-cancel`);
+    }
+
+    // 3. Reverse Free Shipping Quota
+    if (order.financials?.platformShippingExpense > 0 && order.artist) {
+      const updatedArtist = await User.findOneAndUpdate(
+        {
+          _id: order.artist,
+          "subscription.plan": "opal_prestige",
+          freeShippingUsed: { $gt: 0 },
+        },
+        { $inc: { freeShippingUsed: -1 } },
+        { new: true, session },
+      );
+      if (updatedArtist) {
+        logger.info(
+          `🔄 Free shipping quota reversed for artist ${order.artist} (admin force-cancel)`,
+        );
+      }
+    }
+
+    // 4. Reverse wallet pending
+    if (wasPaid) {
+      const wallet = await Wallet.findOne({ user: order.artist }).session(
+        session,
+      );
+      if (
+        wallet &&
+        wallet.balance.pending >= order.financials.totalArtistEarning
+      ) {
+        await wallet.debitPending(order.financials.totalArtistEarning, session);
+        await Transaction.create(
+          [
+            {
+              wallet: wallet._id,
+              order: order._id,
+              user: order.artist,
+              type: "DEBIT_REFUND",
+              amount: -order.financials.totalArtistEarning,
+              description: `استرداد إداري - طلب ملغي #${order._id.toString().slice(-6).toUpperCase()}`,
+              balanceAfter: {
+                available: wallet.balance.available,
+                pending: wallet.balance.pending,
+              },
+              status: "COMPLETED",
+            },
+          ],
+          { session },
+        );
+        logger.info(
+          `✅ Wallet reversed for order ${order._id} (admin force-cancel)`,
+        );
+      } else if (wallet) {
+        logger.warn(
+          `⚠️ Wallet pending insufficient for admin reversal on order ${order._id}`,
+        );
+      }
+    }
+
+    // 5. Audit log
+    await AuditLog.create(
+      [
+        {
+          admin: req.user._id,
+          action: "FORCE_CANCEL_ORDER",
+          targetType: "order",
+          targetId: order._id,
+          details: {
+            reason,
+            amount: order.financials.totalAmount,
+            prevStatus: "PAID",
+            refundInitiated: refundOk,
+            walletReversed: wasPaid,
+            quotaReversed: order.financials?.platformShippingExpense > 0,
+          },
+          ip: req.ip,
+        },
+      ],
+      { session },
+    );
+
+    await session.commitTransaction();
+    session.endSession();
+  } catch (error) {
+    if (session.inTransaction()) await session.abortTransaction();
+    session.endSession();
+    logger.error(`❌ Force cancel transaction error:`, error);
+    throw error;
+  }
+
+  // 6. Event للإشعارات
+  if (EVENTS?.ORDER_CANCELLED) {
+    eventEmitter.safeEmit(EVENTS.ORDER_CANCELLED, {
+      buyerId: order.buyer,
+      artistId: order.artist,
+      orderId: order._id,
+      orderNumber: order._id.toString().slice(-6).toUpperCase(),
+      totalAmount: order.financials.totalAmount,
+      reason: "admin_force_cancel",
+      refundInitiated: refundOk,
+      adminReason: reason,
+    });
+  }
+
+  return ApiResponse.success(
+    res,
+    {
+      orderId: order._id,
+      refundInitiated: refundOk,
+      refundStatus: order.refundStatus,
+    },
+    refundOk
+      ? "تم إلغاء الطلب وبدء الاسترداد للمشتری وعكس محفظة الفنان"
+      : "تم إلغاء الطلب — فشل الاسترداد التلقائي بعد 3 محاولات، نفّذه يدوياً من داشبورد Moyasar",
   );
 });
 
@@ -572,363 +1038,6 @@ const fillDailySeries = (rows, days) => {
 // @desc    Admin dashboard stats + growth
 // @route   GET /api/v1/admin/stats?period=30d
 // @access  Private (Admin)
-// const getAdminStats = catchAsync(async (req, res) => {
-//   const period = req.query.period || "30d";
-//   const { start, days } = getPeriodStart(period);
-
-//   const prevStart = new Date(start);
-//   prevStart.setDate(prevStart.getDate() - days);
-
-//   const paidMatch = { status: { $in: PAID_STATUSES } };
-
-//   const now = new Date();
-//   const monthStartNow = new Date(
-//     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0),
-//   );
-
-//   const twelveMonthsAgo = new Date();
-//   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
-//   twelveMonthsAgo.setDate(1);
-//   twelveMonthsAgo.setHours(0, 0, 0, 0);
-
-//   // ═══ الجزء 1: البيانات الأساسية ═══
-//   const [
-//     totals,
-//     periodAgg,
-//     prevAgg,
-//     daily,
-//     byStatus,
-//     topArtists,
-//     usersCount,
-//     buyersCount,
-//     artistsCount,
-//     sellingArtists,
-//     pendingW,
-//     onHoldAgg,
-//     pendingArtworks,
-//     recentOrders,
-//     pendingWList,
-//     onHoldList,
-//   ] = await Promise.all([
-//     Order.aggregate([
-//       { $match: paidMatch },
-//       {
-//         $group: {
-//           _id: null,
-//           revenue: { $sum: "$financials.totalAmount" },
-//           commission: { $sum: "$financials.totalCommission" },
-//           artistEarnings: { $sum: "$financials.totalArtistEarning" },
-//           orders: { $sum: 1 },
-//         },
-//       },
-//     ]),
-//     Order.aggregate([
-//       { $match: { ...paidMatch, createdAt: { $gte: start } } },
-//       {
-//         $group: {
-//           _id: null,
-//           revenue: { $sum: "$financials.totalAmount" },
-//           commission: { $sum: "$financials.totalCommission" },
-//           orders: { $sum: 1 },
-//         },
-//       },
-//     ]),
-//     Order.aggregate([
-//       { $match: { ...paidMatch, createdAt: { $gte: prevStart, $lt: start } } },
-//       {
-//         $group: {
-//           _id: null,
-//           revenue: { $sum: "$financials.totalAmount" },
-//           orders: { $sum: 1 },
-//         },
-//       },
-//     ]),
-//     Order.aggregate([
-//       { $match: { ...paidMatch, createdAt: { $gte: start } } },
-//       {
-//         $group: {
-//           _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
-//           revenue: { $sum: "$financials.totalAmount" },
-//           orders: { $sum: 1 },
-//         },
-//       },
-//       { $sort: { _id: 1 } },
-//     ]),
-//     Order.aggregate([
-//       { $group: { _id: "$status", count: { $sum: 1 } } },
-//       { $sort: { count: -1 } },
-//     ]),
-//     Order.aggregate([
-//       { $match: paidMatch },
-//       {
-//         $group: {
-//           _id: "$artist",
-//           totalSales: { $sum: "$financials.totalAmount" },
-//           orders: { $sum: 1 },
-//         },
-//       },
-//       { $sort: { totalSales: -1 } },
-//       { $limit: 5 },
-//       {
-//         $lookup: {
-//           from: "users",
-//           localField: "_id",
-//           foreignField: "_id",
-//           as: "artist",
-//         },
-//       },
-//       { $unwind: "$artist" },
-//       {
-//         $project: {
-//           _id: 0,
-//           id: "$_id",
-//           name: "$artist.name",
-//           totalSales: 1,
-//           orders: 1,
-//         },
-//       },
-//     ]),
-//     User.countDocuments(),
-//     User.countDocuments({ role: "buyer" }),
-//     User.countDocuments({ role: "artist" }),
-//     Order.distinct("artist", paidMatch),
-//     Withdrawal.aggregate([
-//       { $match: { status: "PENDING" } },
-//       {
-//         $group: { _id: null, count: { $sum: 1 }, amount: { $sum: "$amount" } },
-//       },
-//     ]),
-//     Order.aggregate([
-//       { $match: { onHold: true, fundsReleased: false } },
-//       {
-//         $group: {
-//           _id: null,
-//           count: { $sum: 1 },
-//           amount: { $sum: "$financials.totalAmount" },
-//         },
-//       },
-//     ]),
-//     Artwork.countDocuments({ approvalStatus: "PENDING_APPROVAL" }),
-//     Order.find()
-//       .sort({ createdAt: -1 })
-//       .limit(6)
-//       .select("status financials.totalAmount createdAt buyer artist")
-//       .populate("buyer", "name")
-//       .populate("artist", "name"),
-//     Withdrawal.find({ status: "PENDING" })
-//       .sort({ createdAt: -1 })
-//       .limit(5)
-//       .populate("user", "name email"),
-//     Order.find({ onHold: true, fundsReleased: false })
-//       .sort({ updatedAt: -1 })
-//       .limit(5)
-//       .select("status financials.totalAmount holdReason updatedAt buyer artist")
-//       .populate("buyer", "name")
-//       .populate("artist", "name"),
-//   ]);
-
-//   // ═══ الجزء 2: النمو (Promise.all منفصل — مستحيل يتلخبط) ═══
-//   const [usersByMonth, citiesAgg, ordersHealthAgg, repeatAgg, newThisMonth] =
-//     await Promise.all([
-//       User.aggregate([
-//         { $match: { createdAt: { $gte: twelveMonthsAgo } } },
-//         {
-//           $group: {
-//             _id: {
-//               m: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
-//               role: "$role",
-//             },
-//             count: { $sum: 1 },
-//           },
-//         },
-//       ]),
-//       Order.aggregate([
-//         { $match: paidMatch },
-//         {
-//           $group: {
-//             _id: "$shipping.buyerAddress.city",
-//             orders: { $sum: 1 },
-//             revenue: { $sum: "$financials.totalAmount" },
-//           },
-//         },
-//         { $match: { _id: { $ne: null, $ne: "" } } },
-//         { $sort: { orders: -1 } },
-//         { $limit: 5 },
-//       ]),
-//       Order.aggregate([
-//         {
-//           $match: {
-//             createdAt: { $gte: twelveMonthsAgo },
-//             $or: [
-//               { status: { $in: PAID_STATUSES } },
-//               {
-//                 status: { $in: ["CANCELLED", "REFUNDED"] },
-//                 "payment.paidAt": { $ne: null }, // ✅ اتدفع فعلاً
-//               },
-//             ],
-//           },
-//         },
-//         {
-//           $group: {
-//             _id: {
-//               m: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
-//               type: {
-//                 $cond: [
-//                   { $in: ["$status", PAID_STATUSES] },
-//                   "paid",
-//                   "cancelled",
-//                 ],
-//               },
-//             },
-//             count: { $sum: 1 },
-//           },
-//         },
-//       ]),
-//       Order.aggregate([
-//         { $match: paidMatch },
-//         { $group: { _id: "$buyer", orderCount: { $sum: 1 } } },
-//         {
-//           $group: {
-//             _id: null,
-//             totalBuyers: { $sum: 1 },
-//             repeatBuyers: {
-//               $sum: { $cond: [{ $gte: ["$orderCount", 2] }, 1, 0] },
-//             },
-//           },
-//         },
-//       ]),
-//       User.aggregate([
-//         { $match: { createdAt: { $gte: monthStartNow } } },
-//         { $group: { _id: "$role", count: { $sum: 1 } } },
-//       ]),
-//     ]);
-//   console.log("🔍 Raw newThisMonth data:", newThisMonth);
-
-//   // ═══ Processing ═══
-//   const t = totals[0] || {
-//     revenue: 0,
-//     commission: 0,
-//     artistEarnings: 0,
-//     orders: 0,
-//   };
-//   const p = periodAgg[0] || { revenue: 0, commission: 0, orders: 0 };
-//   const prev = prevAgg[0] || { revenue: 0, orders: 0 };
-//   const pw = pendingW[0] || { count: 0, amount: 0 };
-//   const oh = onHoldAgg[0] || { count: 0, amount: 0 };
-
-//   const growthPct =
-//     prev.revenue > 0
-//       ? Math.round(((p.revenue - prev.revenue) / prev.revenue) * 100)
-//       : null;
-
-//   // ── usersSeries (12 شهر) ──
-//   const uMap = {};
-//   (usersByMonth || []).forEach((r) => {
-//     uMap[r._id.m] = uMap[r._id.m] || { buyers: 0, artists: 0 };
-//     if (r._id.role === "buyer") uMap[r._id.m].buyers = r.count;
-//     if (r._id.role === "artist") uMap[r._id.m].artists = r.count;
-//   });
-//   const usersSeries = [];
-//   for (let i = 11; i >= 0; i--) {
-//     const d = new Date();
-//     d.setDate(1);
-//     d.setHours(0, 0, 0, 0);
-//     d.setMonth(d.getMonth() - i);
-//     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-//     usersSeries.push({
-//       key,
-//       buyers: uMap[key]?.buyers || 0,
-//       artists: uMap[key]?.artists || 0,
-//     });
-//   }
-
-//   // ── ordersHealth series (12 شهر) ──
-//   const hMap = {};
-//   (ordersHealthAgg || []).forEach((r) => {
-//     hMap[r._id.m] = hMap[r._id.m] || { paid: 0, cancelled: 0 };
-//     hMap[r._id.m][r._id.type] = r.count;
-//   });
-//   const healthSeries = [];
-//   let totPaid = 0,
-//     totCancelled = 0;
-//   for (let i = 11; i >= 0; i--) {
-//     const d = new Date();
-//     d.setDate(1);
-//     d.setHours(0, 0, 0, 0);
-//     d.setMonth(d.getMonth() - i);
-//     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-//     const e = hMap[key] || { paid: 0, cancelled: 0 };
-//     totPaid += e.paid;
-//     totCancelled += e.cancelled;
-//     healthSeries.push({ key, paid: e.paid, cancelled: e.cancelled });
-//   }
-//   const cancelRate =
-//     totPaid + totCancelled > 0
-//       ? Math.round((totCancelled / (totPaid + totCancelled)) * 100)
-//       : 0;
-
-//   // ── new this month + repeat ──
-//   const ntm = { buyers: 0, artists: 0 };
-//   (newThisMonth || []).forEach((r) => {
-//     if (r._id === "buyer") ntm.buyers = r.count;
-//     if (r._id === "artist") ntm.artists = r.count;
-//   });
-//   const rep = (repeatAgg || [])[0] || { totalBuyers: 0, repeatBuyers: 0 };
-//   const repeatRate = rep.totalBuyers
-//     ? Math.round((rep.repeatBuyers / rep.totalBuyers) * 100)
-//     : 0;
-
-//   return ApiResponse.success(
-//     res,
-//     {
-//       overview: {
-//         totalRevenue: t.revenue || 0,
-//         totalCommission: t.commission || 0,
-//         totalArtistEarnings: t.artistEarnings || 0,
-//         totalOrders: t.orders || 0,
-//         avgOrderValue: t.orders ? Math.round(t.revenue / t.orders) : 0,
-//         totalUsers: usersCount,
-//         totalBuyers: buyersCount,
-//         totalArtists: artistsCount,
-//         sellingArtists: sellingArtists.length,
-//         pendingWithdrawals: { count: pw.count, amount: pw.amount },
-//         onHoldOrders: { count: oh.count, amount: oh.amount },
-//         pendingArtworks: pendingArtworks || 0,
-//       },
-//       period: {
-//         key: period,
-//         days,
-//         orders: p.orders || 0,
-//         revenue: p.revenue || 0,
-//         commission: p.commission || 0,
-//         prevRevenue: prev.revenue || 0,
-//         growth: growthPct,
-//       },
-//       charts: {
-//         revenueByDay: fillDailySeries(daily || [], days),
-//         ordersByStatus: byStatus || [],
-//       },
-//       topArtists: topArtists || [],
-//       recentOrders: recentOrders || [],
-//       pendingWithdrawalsList: pendingWList || [],
-//       onHoldOrdersList: onHoldList || [],
-//       growth: {
-//         newUsersThisMonth: { ...ntm, total: ntm.buyers + ntm.artists },
-//         repeatRate,
-//         usersSeries,
-//         topCities: citiesAgg || [],
-//         ordersHealth: {
-//           series: healthSeries,
-//           cancelRate,
-//           totalPaid: totPaid,
-//           totalCancelled: totCancelled,
-//         },
-//       },
-//     },
-//     "Admin stats retrieved",
-//   );
-// });
-
 const getAdminStats = catchAsync(async (req, res) => {
   const period = req.query.period || "30d";
   const { start, days } = getPeriodStart(period);
@@ -936,11 +1045,25 @@ const getAdminStats = catchAsync(async (req, res) => {
   const prevStart = new Date(start);
   prevStart.setDate(prevStart.getDate() - days);
 
-  const paidMatch = { status: { $in: PAID_STATUSES } };
+  // ✅ استبعاد الطلبات الملغية تلقائياً (checkout بدون دفع)
+  const excludeAutoCancelled = {
+    $nor: [
+      {
+        status: "CANCELLED",
+        cancellationReason: "expired_pending_order",
+      },
+      {
+        status: "CANCELLED",
+        "payment.paidAt": null,
+      },
+    ],
+  };
 
-  // ═══════════════════════════════════════════════════════
-  //  الجزء 1: البيانات الأساسية
-  // ═══════════════════════════════════════════════════════
+  const paidMatch = {
+    status: { $in: PAID_STATUSES },
+    ...excludeAutoCancelled,
+  };
+
   const [
     totals,
     periodAgg,
@@ -951,15 +1074,16 @@ const getAdminStats = catchAsync(async (req, res) => {
     usersCount,
     buyersCount,
     artistsCount,
-    sellingArtists,
+    sellingArtistsCount, // ✅ تعديل 3: بقى رقم جاهز بدل array
     pendingW,
     onHoldAgg,
     pendingArtworks,
     recentOrders,
     pendingWList,
     onHoldList,
+    autoCancelledCount, // ✅ تعديل 1: اتنقلت جوه الـ Promise.all
   ] = await Promise.all([
-    // 1. الإجماليات الكلية (كل الوقت)
+    // 1. الإجماليات الكلية
     Order.aggregate([
       { $match: paidMatch },
       {
@@ -986,9 +1110,14 @@ const getAdminStats = catchAsync(async (req, res) => {
       },
     ]),
 
-    // 3. بيانات الفترة السابقة (لحساب النمو)
+    // 3. بيانات الفترة السابقة
     Order.aggregate([
-      { $match: { ...paidMatch, createdAt: { $gte: prevStart, $lt: start } } },
+      {
+        $match: {
+          ...paidMatch,
+          createdAt: { $gte: prevStart, $lt: start },
+        },
+      },
       {
         $group: {
           _id: null,
@@ -998,7 +1127,7 @@ const getAdminStats = catchAsync(async (req, res) => {
       },
     ]),
 
-    // 4. الإيرادات اليومية (للرسم البياني)
+    // 4. الإيرادات اليومية
     Order.aggregate([
       { $match: { ...paidMatch, createdAt: { $gte: start } } },
       {
@@ -1013,11 +1142,12 @@ const getAdminStats = catchAsync(async (req, res) => {
 
     // 5. الطلبات حسب الحالة
     Order.aggregate([
+      { $match: excludeAutoCancelled },
       { $group: { _id: "$status", count: { $sum: 1 } } },
       { $sort: { count: -1 } },
     ]),
 
-    // 6. أفضل الفنانين (يتأثر بالفلتر)
+    // 6. أفضل الفنانين
     Order.aggregate([
       { $match: { ...paidMatch, createdAt: { $gte: start } } },
       {
@@ -1054,8 +1184,13 @@ const getAdminStats = catchAsync(async (req, res) => {
     User.countDocuments({ role: "buyer" }),
     User.countDocuments({ role: "artist" }),
 
-    // 10. الفنانين اللي باعوا (كل الوقت)
-    Order.distinct("artist", paidMatch),
+    // 10. ✅ الفنانين اللي باعوا — aggregate count بدل distinct
+    // (بيرجع رقم مباشرة من غير ما يحمل array كامل في الـ memory)
+    Order.aggregate([
+      { $match: paidMatch },
+      { $group: { _id: "$artist" } },
+      { $count: "count" },
+    ]).then((r) => r[0]?.count || 0),
 
     // 11. السحوبات المعلقة
     Withdrawal.aggregate([
@@ -1080,41 +1215,47 @@ const getAdminStats = catchAsync(async (req, res) => {
     // 13. الأعمال الفنية المعلقة
     Artwork.countDocuments({ approvalStatus: "PENDING_APPROVAL" }),
 
-    // 14. آخر الطلبات
-    Order.find()
+    // 14. آخر الطلبات — ✅ تعديل 2: ضفنا .lean()
+    Order.find(excludeAutoCancelled)
       .sort({ createdAt: -1 })
       .limit(6)
       .select("status financials.totalAmount createdAt buyer artist")
       .populate("buyer", "name")
-      .populate("artist", "name"),
+      .populate("artist", "name")
+      .lean(),
 
-    // 15. آخر السحوبات المعلقة
+    // 15. آخر السحوبات المعلقة — ✅ تعديل 2: ضفنا .lean()
     Withdrawal.find({ status: "PENDING" })
       .sort({ createdAt: -1 })
       .limit(5)
-      .populate("user", "name email"),
+      .populate("user", "name email")
+      .lean(),
 
-    // 16. آخر الطلبات المحجوزة
+    // 16. آخر الطلبات المحجوزة — ✅ تعديل 2: ضفنا .lean()
     Order.find({ onHold: true, fundsReleased: false })
       .sort({ updatedAt: -1 })
       .limit(5)
       .select("status financials.totalAmount holdReason updatedAt buyer artist")
       .populate("buyer", "name")
-      .populate("artist", "name"),
+      .populate("artist", "name")
+      .lean(),
+
+    // 17. ✅ تعديل 1: عدد الملغية تلقائياً — بقت جوه الـ Promise.all
+    Order.countDocuments({
+      status: "CANCELLED",
+      cancellationReason: "expired_pending_order",
+    }),
   ]);
 
-  // ═══════════════════════════════════════════════════════
-  //  الجزء 2: النمو والرسوم البيانية (ديناميكي حسب الـ period)
-  // ═══════════════════════════════════════════════════════
   const [usersInPeriod, citiesAgg, ordersHealthAgg, repeatAgg, usersSeriesAgg] =
     await Promise.all([
-      // 1. المستخدمين الجدد في الفترة المختارة
+      // 1. المستخدمين الجدد
       User.aggregate([
         { $match: { createdAt: { $gte: start } } },
         { $group: { _id: "$role", count: { $sum: 1 } } },
       ]),
 
-      // 2. أفضل المدن (تتأثر بالفلتر)
+      // 2. أفضل المدن
       Order.aggregate([
         { $match: { ...paidMatch, createdAt: { $gte: start } } },
         {
@@ -1124,15 +1265,16 @@ const getAdminStats = catchAsync(async (req, res) => {
             revenue: { $sum: "$financials.totalAmount" },
           },
         },
-        { $match: { _id: { $ne: null, $ne: "" } } },
+        { $match: { _id: { $ne: null } } },
         { $sort: { orders: -1 } },
         { $limit: 5 },
       ]),
 
-      // 3. صحة الطلبات (تجميع يومي للفترة المختارة)
+      // 3. صحة الطلبات
       Order.aggregate([
         {
           $match: {
+            ...excludeAutoCancelled,
             createdAt: { $gte: start },
             $or: [
               { status: { $in: PAID_STATUSES } },
@@ -1160,7 +1302,7 @@ const getAdminStats = catchAsync(async (req, res) => {
         },
       ]),
 
-      // 4. معدل التكرار (للفترة المختارة)
+      // 4. معدل التكرار
       Order.aggregate([
         { $match: { ...paidMatch, createdAt: { $gte: start } } },
         { $group: { _id: "$buyer", orderCount: { $sum: 1 } } },
@@ -1175,7 +1317,7 @@ const getAdminStats = catchAsync(async (req, res) => {
         },
       ]),
 
-      // 5. سلسلة المستخدمين للرسم البياني (تجميع يومي)
+      // 5. سلسلة المستخدمين
       User.aggregate([
         { $match: { createdAt: { $gte: start } } },
         {
@@ -1190,9 +1332,7 @@ const getAdminStats = catchAsync(async (req, res) => {
       ]),
     ]);
 
-  // ═══════════════════════════════════════════════════════
-  //  Processing
-  // ═══════════════════════════════════════════════════════
+  // ═══ Processing (زي ما هو بالظبط) ═══
   const t = totals[0] || {
     revenue: 0,
     commission: 0,
@@ -1209,7 +1349,6 @@ const getAdminStats = catchAsync(async (req, res) => {
       ? Math.round(((p.revenue - prev.revenue) / prev.revenue) * 100)
       : null;
 
-  // ── مستخدمين جدد في الفترة ──
   const ntm = { buyers: 0, artists: 0 };
   (usersInPeriod || []).forEach((r) => {
     const role = String(r._id);
@@ -1217,7 +1356,6 @@ const getAdminStats = catchAsync(async (req, res) => {
     if (role === "artist") ntm.artists = r.count;
   });
 
-  // ── usersSeries (الرسم البياني للمستخدمين - يومي) ──
   const uMap = {};
   (usersSeriesAgg || []).forEach((r) => {
     uMap[r._id.d] = uMap[r._id.d] || { buyers: 0, artists: 0 };
@@ -1237,7 +1375,6 @@ const getAdminStats = catchAsync(async (req, res) => {
     });
   }
 
-  // ── ordersHealth series (الرسم البياني لصحة الطلبات - يومي) ──
   const hMap = {};
   (ordersHealthAgg || []).forEach((r) => {
     hMap[r._id.d] = hMap[r._id.d] || { paid: 0, cancelled: 0 };
@@ -1262,15 +1399,11 @@ const getAdminStats = catchAsync(async (req, res) => {
       ? Math.round((totCancelled / (totPaid + totCancelled)) * 100)
       : 0;
 
-  // ── repeat rate ──
   const rep = (repeatAgg || [])[0] || { totalBuyers: 0, repeatBuyers: 0 };
   const repeatRate = rep.totalBuyers
     ? Math.round((rep.repeatBuyers / rep.totalBuyers) * 100)
     : 0;
 
-  // ═══════════════════════════════════════════════════════
-  //  Response
-  // ═══════════════════════════════════════════════════════
   return ApiResponse.success(
     res,
     {
@@ -1283,10 +1416,11 @@ const getAdminStats = catchAsync(async (req, res) => {
         totalUsers: usersCount,
         totalBuyers: buyersCount,
         totalArtists: artistsCount,
-        sellingArtists: sellingArtists.length,
+        sellingArtists: sellingArtistsCount, // ✅ بقى رقم مباشرة
         pendingWithdrawals: { count: pw.count, amount: pw.amount },
         onHoldOrders: { count: oh.count, amount: oh.amount },
         pendingArtworks: pendingArtworks || 0,
+        autoCancelledOrders: autoCancelledCount,
       },
       period: {
         key: period,
@@ -1505,7 +1639,7 @@ const getAdminArtists = catchAsync(async (req, res) => {
     );
   }
 
-  // ⚡ Batch fetch كل البيانات المتعلقة بالتوازي
+  // ⚡ Batch fetch
   const [wallets, bankAccounts, artworkCounts, salesAgg, lastSubs] =
     await Promise.all([
       Wallet.find({ user: { $in: artistIds } }).lean(),
@@ -1514,11 +1648,20 @@ const getAdminArtists = catchAsync(async (req, res) => {
         { $match: { artist: { $in: artistIds }, isActive: true } },
         { $group: { _id: "$artist", count: { $sum: 1 } } },
       ]),
+      // ✅ استبعاد الطلبات الملغية تلقائياً
       Order.aggregate([
         {
           $match: {
             artist: { $in: artistIds },
             status: { $in: PAID_STATUSES },
+            // استبعاد الملغية تلقائياً
+            $nor: [
+              {
+                status: "CANCELLED",
+                cancellationReason: "expired_pending_order",
+              },
+              { status: "CANCELLED", "payment.paidAt": null },
+            ],
           },
         },
         {
@@ -1621,14 +1764,18 @@ const getPendingBankAccounts = catchAsync(async (req, res) => {
     .populate("user", "name email phone avatar")
     .sort({ updatedAt: -1 });
 
-  return ApiResponse.success(res, { accounts }, "Pending bank accounts");
+  return ApiResponse.success(
+    res,
+    { accounts },
+    M.admin.pendingBankAccountsRetrieved,
+  );
 });
 
 // @desc    Verify bank account
 // @route   PATCH /api/v1/admin/bank-accounts/:id/verify
 const verifyBankAccount = catchAsync(async (req, res) => {
   const account = await BankAccount.findById(req.params.id);
-  if (!account) throw new NotFoundError("Bank account not found");
+  if (!account) throw new NotFoundError(M.admin.bankAccountNotFound);
 
   account.isVerified = true;
   account.verifiedAt = new Date();
@@ -1647,17 +1794,17 @@ const verifyBankAccount = catchAsync(async (req, res) => {
     },
   ]);
 
-  return ApiResponse.success(res, account, "Bank account verified ");
+  return ApiResponse.success(res, account, M.admin.bankAccountVerified);
 });
 
 // @desc    Reject bank account with reason
 // @route   PATCH /api/v1/admin/bank-accounts/:id/reject
 const rejectBankAccount = catchAsync(async (req, res) => {
   const { reason } = req.body;
-  if (!reason) throw new BadRequestError("Rejection reason is required");
+  if (!reason) throw new BadRequestError(M.admin.rejectionReasonRequired);
 
   const account = await BankAccount.findById(req.params.id);
-  if (!account) throw new NotFoundError("Bank account not found");
+  if (!account) throw new NotFoundError(M.admin.bankAccountNotFound);
 
   account.isVerified = false;
   account.verifiedAt = null;
@@ -1674,7 +1821,7 @@ const rejectBankAccount = catchAsync(async (req, res) => {
       ip: req.ip,
     },
   ]);
-  return ApiResponse.success(res, account, "Bank account rejected");
+  return ApiResponse.success(res, account, M.admin.bankAccountRejected);
 });
 
 // ═══════════════════════════════════════════════════
@@ -1708,7 +1855,8 @@ const getAdminUsers = catchAsync(async (req, res) => {
       )
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(Number(limit)),
+      .limit(Number(limit))
+      .lean(),
     User.countDocuments(filter),
   ]);
 
@@ -1728,7 +1876,7 @@ const getAdminUsers = catchAsync(async (req, res) => {
   );
 
   const result = users.map((u) => ({
-    ...u.toObject(),
+    ...u,
     wallet: wMap[u._id.toString()]
       ? {
           available: wMap[u._id.toString()].balance.available,
@@ -1737,7 +1885,6 @@ const getAdminUsers = catchAsync(async (req, res) => {
       : null,
     ordersCount: oMap[u._id.toString()] || 0,
   }));
-
   return ApiResponse.success(
     res,
     {
@@ -1757,12 +1904,12 @@ const getAdminUsers = catchAsync(async (req, res) => {
 // @route   PATCH /api/v1/admin/users/:id/ban
 const banUser = catchAsync(async (req, res) => {
   const { reason } = req.body;
-  if (!reason) throw new BadRequestError("Ban reason is required");
+  if (!reason) throw new BadRequestError(M.admin.banReasonRequired);
 
   const user = await User.findById(req.params.id);
-  if (!user) throw new NotFoundError("User not found");
-  if (user.role === "admin") throw new BadRequestError("Cannot ban an admin");
-  if (user.isBanned) throw new BadRequestError("User is already banned");
+  if (!user) throw new NotFoundError(M.user.notFound);
+  if (user.role === "admin") throw new BadRequestError(M.admin.cannotBanAdmin);
+  if (user.isBanned) throw new BadRequestError(M.admin.userAlreadyBanned);
 
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -1778,7 +1925,7 @@ const banUser = catchAsync(async (req, res) => {
     if (user.role === "artist") {
       await Artwork.updateMany(
         { artist: user._id, isActive: true },
-        { $set: { isActive: false } },
+        { $set: { isActive: false, hiddenByBan: true } },
         { session },
       );
 
@@ -1802,7 +1949,10 @@ const banUser = catchAsync(async (req, res) => {
       }
     }
 
-    // 3. Audit log
+    // 3. ✅ قطع كل الجلسات الحالية — IMPORTANT!
+    await RefreshToken.deleteMany({ user: user._id }).session(session);
+
+    // 4. Audit log
     await AuditLog.create(
       [
         {
@@ -1820,7 +1970,19 @@ const banUser = catchAsync(async (req, res) => {
     await session.commitTransaction();
     session.endSession();
 
-    return ApiResponse.success(res, user, "User banned successfully 🔒");
+    try {
+      eventEmitter.safeEmit(EVENTS.USER_BANNED, {
+        email: user.email,
+        name: user.name,
+        reason,
+      });
+
+      logger.info(`✅ user banned`);
+    } catch (eventError) {
+      logger.error("❌ Event emission error (non-critical):", eventError);
+    }
+
+    return ApiResponse.success(res, user, M.admin.userBanned);
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
@@ -1832,8 +1994,8 @@ const banUser = catchAsync(async (req, res) => {
 // @route   PATCH /api/v1/admin/users/:id/unban
 const unbanUser = catchAsync(async (req, res) => {
   const user = await User.findById(req.params.id);
-  if (!user) throw new NotFoundError("User not found");
-  if (!user.isBanned) throw new BadRequestError("User is not banned");
+  if (!user) throw new NotFoundError(M.user.notFound);
+  if (!user.isBanned) throw new BadRequestError(M.admin.userNotBanned);
 
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -1846,8 +2008,8 @@ const unbanUser = catchAsync(async (req, res) => {
 
     if (user.role === "artist") {
       await Artwork.updateMany(
-        { artist: user._id },
-        { $set: { isActive: true } },
+        { artist: user._id, hiddenByBan: true },
+        { $set: { isActive: true, hiddenByBan: false } },
         { session },
       );
     }
@@ -1869,7 +2031,18 @@ const unbanUser = catchAsync(async (req, res) => {
     await session.commitTransaction();
     session.endSession();
 
-    return ApiResponse.success(res, user, "User unbanned successfully ✅");
+    // ✅ Event emission — USER_UNBANNED
+    try {
+      eventEmitter.safeEmit(EVENTS.USER_UNBANNED, {
+        userId: user._id,
+        email: user.email,
+        name: user.name,
+      });
+    } catch (eventError) {
+      logger.error("❌ Event emission error (non-critical):", eventError);
+    }
+
+    return ApiResponse.success(res, user, M.admin.userUnbanned);
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
@@ -1949,13 +2122,19 @@ const getAdminArtworks = catchAsync(async (req, res) => {
   const orderCounts =
     artworkIds.length > 0
       ? await Order.aggregate([
-          { $match: { "items.artwork": { $in: artworkIds } } },
+          {
+            $match: {
+              "items.artwork": { $in: artworkIds },
+              status: { $nin: ["PENDING_PAYMENT", "CANCELLED"] },
+            },
+          },
           { $unwind: "$items" },
+          { $match: { "items.artwork": { $in: artworkIds } } },
           {
             $group: {
               _id: "$items.artwork",
               ordersCount: { $sum: 1 },
-              totalRevenue: { $sum: "$financials.totalAmount" },
+              totalRevenue: { $sum: "$items.financials.artworkPrice" }, // ✅ سعر اللوحة نفسها، مش totalAmount الأوردر كله
             },
           },
         ])
@@ -1966,7 +2145,10 @@ const getAdminArtworks = catchAsync(async (req, res) => {
   );
 
   const result = artworks.map((a) => {
-    const stats = orderMap[a._id.toString()] || { ordersCount: 0, totalRevenue: 0 };
+    const stats = orderMap[a._id.toString()] || {
+      ordersCount: 0,
+      totalRevenue: 0,
+    };
 
     return {
       ...a,
@@ -2023,11 +2205,49 @@ const getPendingArtworks = catchAsync(async (req, res) => {
   );
 });
 
+// @desc    Get full order history for a specific artwork (all statuses, for admin review)
+// @route   GET /api/v1/admin/artworks/:id/orders
+const getArtworkOrderHistory = catchAsync(async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new BadRequestError(M.general.invalidId || "معرف غير صالح");
+  }
+
+  const orders = await Order.find({ "items.artwork": id })
+    .sort({ createdAt: -1 })
+    .select(
+      "status financials.totalAmount cancellationReason createdAt cancelledAt payment.paidAt buyer",
+    )
+    .populate("buyer", "name email")
+    .lean();
+
+  const history = orders.map((o) => ({
+    _id: o._id,
+    status: o.status,
+    totalAmount: o.financials?.totalAmount || 0,
+    cancellationReason: o.cancellationReason || null,
+    createdAt: o.createdAt,
+    cancelledAt: o.cancelledAt || null,
+    paidAt: o.payment?.paidAt || null,
+    buyer: o.buyer ? { name: o.buyer.name, email: o.buyer.email } : null,
+  }));
+
+  return ApiResponse.success(
+    res,
+    { orders: history },
+    "Order history retrieved",
+  );
+});
+
 // @desc    Approve artwork
 // @route   PATCH /api/v1/admin/artworks/:id/approve
 const approveArtwork = catchAsync(async (req, res) => {
-  const artwork = await Artwork.findById(req.params.id).populate("artist", "name");
-  if (!artwork) throw new NotFoundError("Artwork not found");
+  const artwork = await Artwork.findById(req.params.id).populate(
+    "artist",
+    "name",
+  );
+  if (!artwork) throw new NotFoundError(M.artworks.notFound);
 
   if (artwork.approvalStatus === "APPROVED" && artwork.isActive) {
     throw new BadRequestError("اللوحة معتمدة ومفعلة بالفعل");
@@ -2068,8 +2288,11 @@ const rejectArtwork = catchAsync(async (req, res) => {
     throw new BadRequestError("سبب الرفض مطلوب");
   }
 
-  const artwork = await Artwork.findById(req.params.id).populate("artist", "name");
-  if (!artwork) throw new NotFoundError("Artwork not found");
+  const artwork = await Artwork.findById(req.params.id).populate(
+    "artist",
+    "name",
+  );
+  if (!artwork) throw new NotFoundError(M.artworks.notFound);
 
   artwork.approvalStatus = "REJECTED";
   artwork.isActive = false;
@@ -2110,8 +2333,11 @@ const suspendArtwork = catchAsync(async (req, res) => {
     throw new BadRequestError("سبب الإيقاف مطلوب");
   }
 
-  const artwork = await Artwork.findById(req.params.id).populate("artist", "name");
-  if (!artwork) throw new NotFoundError("Artwork not found");
+  const artwork = await Artwork.findById(req.params.id).populate(
+    "artist",
+    "name",
+  );
+  if (!artwork) throw new NotFoundError(M.artworks.notFound);
 
   if (artwork.approvalStatus !== "APPROVED") {
     throw new BadRequestError(
@@ -2153,8 +2379,11 @@ const suspendArtwork = catchAsync(async (req, res) => {
 // @desc    Unsuspend (re-approve) a suspended artwork
 // @route   PATCH /api/v1/admin/artworks/:id/unsuspend
 const unsuspendArtwork = catchAsync(async (req, res) => {
-  const artwork = await Artwork.findById(req.params.id).populate("artist", "name");
-  if (!artwork) throw new NotFoundError("Artwork not found");
+  const artwork = await Artwork.findById(req.params.id).populate(
+    "artist",
+    "name",
+  );
+  if (!artwork) throw new NotFoundError(M.artworks.notFound);
 
   if (artwork.approvalStatus !== "SUSPENDED") {
     throw new BadRequestError("اللوحة ليست موقوفة");
@@ -2184,8 +2413,11 @@ const unsuspendArtwork = catchAsync(async (req, res) => {
 // @desc    Admin hard-delete (soft if has orders)
 // @route   DELETE /api/v1/admin/artworks/:id
 const deleteArtworkAdmin = catchAsync(async (req, res) => {
-  const artwork = await Artwork.findById(req.params.id).populate("artist", "name");
-  if (!artwork) throw new NotFoundError("Artwork not found");
+  const artwork = await Artwork.findById(req.params.id).populate(
+    "artist",
+    "name",
+  );
+  if (!artwork) throw new NotFoundError(M.artworks.notFound);
 
   const ordersCount = await Order.countDocuments({
     "items.artwork": artwork._id,
@@ -2195,7 +2427,8 @@ const deleteArtworkAdmin = catchAsync(async (req, res) => {
     // Soft delete only
     artwork.isActive = false;
     artwork.approvalStatus = "SUSPENDED";
-    artwork.adminNote = "تم الإيقاف بواسطة الأدمن (لها طلبات مرتبطة — لا يمكن حذفها نهائياً)";
+    artwork.adminNote =
+      "تم الإيقاف بواسطة الأدمن (لها طلبات مرتبطة — لا يمكن حذفها نهائياً)";
     artwork.reviewedBy = req.user._id;
     artwork.reviewedAt = new Date();
     await artwork.save();
@@ -2267,10 +2500,12 @@ const getAuditLogs = catchAsync(async (req, res) => {
   const { category, search, from, to, page = 1, limit = 20 } = req.query;
   const filter = {};
 
+  // ═══ Filter by category ═══
   if (category && ACTION_CATEGORIES[category]) {
     filter.action = { $in: ACTION_CATEGORIES[category] };
   }
 
+  // ═══ Filter by date range ═══
   if (from || to) {
     filter.createdAt = {};
     if (from) filter.createdAt.$gte = new Date(from);
@@ -2281,6 +2516,7 @@ const getAuditLogs = catchAsync(async (req, res) => {
     }
   }
 
+  // ═══ Filter by admin name (search) ═══
   if (search && search.trim()) {
     const q = search.trim();
     const adminMatches = await User.find({
@@ -2304,14 +2540,16 @@ const getAuditLogs = catchAsync(async (req, res) => {
     AuditLog.countDocuments(filter),
   ]);
 
-  // ✅ إثراء أسماء الأهداف (لأن targetId بيشير لكولكشنات مختلفة)
+  // ═══ Group targetIds by type (للتجميع في queries أقل) ═══
   const byType = {};
   logs.forEach((l) => {
+    if (!l.targetId) return;
     byType[l.targetType] = byType[l.targetType] || [];
     byType[l.targetType].push(l.targetId);
   });
 
-  const [users, orders, ws, bs] = await Promise.all([
+  // ═══ Fetch target names in parallel ═══
+  const [users, orders, ws, bs, artworks] = await Promise.all([
     byType.user?.length
       ? User.find({ _id: { $in: byType.user } }).select("name email")
       : Promise.resolve([]),
@@ -2331,34 +2569,79 @@ const getAuditLogs = catchAsync(async (req, res) => {
           .select("bankName")
           .populate("user", "name")
       : Promise.resolve([]),
+    byType.artwork?.length
+      ? Artwork.find({ _id: { $in: byType.artwork } })
+          .select("title artist")
+          .populate("artist", "name")
+      : Promise.resolve([]),
   ]);
 
+  // ═══ Build target labels (أقصر وأوضح) ═══
+  // ═══ Build target labels (سطرين: رئيسي + ثانوي) ═══
   const targetLabels = {};
-  users.forEach(
-    (u) => (targetLabels[u._id.toString()] = `${u.name} (${u.email})`),
-  );
-  orders.forEach(
-    (o) =>
-      (targetLabels[o._id.toString()] =
-        `طلب #${o._id.toString().slice(-6).toUpperCase()} · ${o.buyer?.name || "؟"} ← ${o.artist?.name || "؟"}`),
-  );
-  ws.forEach(
-    (w) =>
-      (targetLabels[w._id.toString()] =
-        `سحب ${w.amount} ر.س · ${w.user?.name || "؟"}`),
-  );
-  bs.forEach(
-    (b) =>
-      (targetLabels[b._id.toString()] =
-        `${b.bankName} · ${b.user?.name || "؟"}`),
-  );
 
-  const result = logs.map((l) => ({
-    ...l.toObject(),
-    targetLabel:
-      targetLabels[l.targetId?.toString()] ||
-      `${l.targetType} #${l.targetId?.toString().slice(-6).toUpperCase()}`,
-  }));
+  users.forEach((u) => {
+    targetLabels[u._id.toString()] = {
+      label: u.name || "مستخدم",
+      meta: u.email || null,
+    };
+  });
+
+  orders.forEach((o) => {
+    targetLabels[o._id.toString()] = {
+      label: `#${o._id.toString().slice(-6).toUpperCase()}`,
+      meta: `${o.buyer?.name || "مشتري"} ← ${o.artist?.name || "فنان"}`,
+    };
+  });
+
+  ws.forEach((w) => {
+    targetLabels[w._id.toString()] = {
+      label: `${w.amount} ر.س`,
+      meta: w.user?.name || "فنان",
+    };
+  });
+
+  bs.forEach((b) => {
+    targetLabels[b._id.toString()] = {
+      label: b.bankName || "بنك",
+      meta: b.user?.name || "فنان",
+    };
+  });
+
+  artworks.forEach((a) => {
+    const title = a.title || "لوحة";
+    targetLabels[a._id.toString()] = {
+      label: title.length > 30 ? title.slice(0, 30) + "..." : title,
+      meta: a.artist?.name || "فنان",
+    };
+  });
+
+  // ═══ Arabic type labels ═══
+  const TYPE_LABELS_AR = {
+    user: "مستخدم",
+    order: "طلب",
+    withdrawal: "سحب",
+    bankAccount: "حساب بنكي",
+    artwork: "لوحة",
+  };
+
+  // ═══ Build final result ═══
+  const result = logs.map((l) => {
+    const id = l.targetId?.toString();
+    const typeAr = TYPE_LABELS_AR[l.targetType] || l.targetType || "نظام";
+    const info = targetLabels[id];
+
+    return {
+      ...l.toObject(),
+      targetLabel:
+        info?.label ||
+        (l.targetId
+          ? `${typeAr} #${id.slice(-6).toUpperCase()} (محذوف)`
+          : "النظام"),
+      targetMeta: info?.meta || null, // ✅ NEW
+      targetTypeAr: typeAr,
+    };
+  });
 
   return ApiResponse.success(
     res,
@@ -2387,6 +2670,7 @@ module.exports = {
   getAdminStats,
   getFinancialStats,
   getAdminOrders,
+  forceCancelOrder,
   getAdminArtists,
   getPendingBankAccounts,
   verifyBankAccount,
@@ -2395,6 +2679,7 @@ module.exports = {
   banUser,
   unbanUser,
   getAdminArtworks,
+  getArtworkOrderHistory,
   getPendingArtworks,
   approveArtwork,
   rejectArtwork,

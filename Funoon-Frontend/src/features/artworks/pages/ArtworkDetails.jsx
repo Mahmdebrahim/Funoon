@@ -17,14 +17,49 @@ import {
     X,
     ChevronLeft,
     ChevronRight,
+    Star,
+    Gift,
+    Clock,
 } from 'lucide-react'
-import { useArtwork, useArtworks } from '../hooks/useArtworks'
+import { useArtwork } from '../hooks/useArtworks'
 import { useFavorites } from '../../favorites/hooks/useFavorites'
 import { useCart } from '../../cart/hooks/useCart'
 import ArtworkCard from '../../../components/Ui/ArtworkCard'
 import Button from '../../../components/Ui/Button'
-import {getMediaUrl} from '../../../utils/media'
+import { getMediaUrl } from '../../../utils/media'
 import { ROUTES } from '../../../config/routes'
+import badge from "../../../assets/badge.png"
+
+// ═══════════════════════════════════════════════════
+// Free Shipping Helper
+// ═══════════════════════════════════════════════════
+const FREE_SHIPPING_QUOTA = 10
+
+const getFreeShippingInfo = (artwork) => {
+    if (!artwork || artwork.isSold) return null
+    const artist = artwork.artist
+    if (!artist) return null
+    if (artist.subscription?.plan !== "opal_prestige") return null
+    if (artwork.shippingType && artwork.shippingType !== "standard") return null
+    const remaining = FREE_SHIPPING_QUOTA - (artist.freeShippingUsed || 0)
+    if (remaining <= 0) return null
+    return { eligible: true, remaining, total: FREE_SHIPPING_QUOTA }
+}
+
+// ═══════════════════════════════════════════════════
+// Corner Ribbon
+// ═══════════════════════════════════════════════════
+function CornerRibbon({ children, className = "" }) {
+    return (
+        <div className="absolute top-0 left-0 w-[130px] h-[130px] overflow-hidden pointer-events-none z-10">
+            <div
+                className={`absolute top-[30px] left-[-48px] w-[200px] -rotate-45 text-white text-[11px] font-body font-bold tracking-[0.08em] text-center py-[6px] shadow-lg flex items-center justify-center gap-1.5 ${className}`}
+            >
+                {children}
+            </div>
+        </div>
+    )
+}
 
 export default function ArtworkDetailsPage() {
     const { id } = useParams()
@@ -33,26 +68,24 @@ export default function ArtworkDetailsPage() {
     const [isZoomed, setIsZoomed] = useState(false)
     const [isFavoriteLocal, setIsFavoriteLocal] = useState(false)
 
-    // Fetch artwork
     const { data, isLoading, isError } = useArtwork(id)
 
-    // Handle different response structures
     const artwork = data?.artwork || data
     const relatedArtworks = data?.relatedArtworks || []
 
-    console.log("artwork", data)
+    console.log(artwork)
 
     const { toggleFavorite, isLoading: isLoadingFav } = useFavorites()
-    const { addToCart, isInCart, isLoading:isLoadingCart } = useCart()
+    const { addToCart, isInCart, isLoading: isLoadingCart } = useCart()
 
-    // Sync favorite state
+    const freeShipping = getFreeShippingInfo(artwork)
+
     useEffect(() => {
         if (artwork?.isFavorite !== undefined) {
             setIsFavoriteLocal(artwork.isFavorite)
         }
     }, [artwork?.isFavorite])
 
-    // Scroll to top on artwork change
     useEffect(() => {
         window.scrollTo(0, 0)
         setSelectedImageIndex(0)
@@ -62,10 +95,6 @@ export default function ArtworkDetailsPage() {
 
     if (isLoading) return <LoadingSkeleton />
     if (isError || !artwork) return <NotFoundState />
-
-    // const images = artwork.images?.length
-    //     ? artwork.images.map((img) => img.url || img)
-    //     : [artwork.coverImage]
 
     const formatPrice = (v) =>
         new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v)
@@ -101,10 +130,11 @@ export default function ArtworkDetailsPage() {
             console.error(e)
         }
     }
+
     const images = artwork.images?.length
         ? artwork.images.map((img) => getMediaUrl(img.url || img))
         : [getMediaUrl(artwork.coverImage)]
-        
+
     return (
         <div className="min-h-screen bg-surface">
             {/* ═══ Breadcrumb ═══ */}
@@ -139,25 +169,39 @@ export default function ArtworkDetailsPage() {
                                 <img
                                     src={images[selectedImageIndex]}
                                     alt={artwork.title}
-                                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                                    className={`
+                                        w-full h-full object-cover 
+                                        transition-all duration-700 
+                                        group-hover:scale-105
+                                        ${artwork.isSold ? 'grayscale-[50%] opacity-80' : ''}
+                                    `}
                                 />
                             </div>
 
                             {/* Zoom hint */}
-                            <div className="absolute top-4 left-4 w-10 h-10 bg-white/90 backdrop-blur-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-premium">
+                            <div className="absolute top-4 left-4 w-10 h-10 bg-white/90 backdrop-blur-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-premium z-20">
                                 <ZoomIn className="w-4 h-4 text-on-surface" strokeWidth={1.5} />
                             </div>
 
-                            {/* Badges */}
-                            <div className="absolute top-4 right-4 flex flex-col gap-2">
+                            {/* Corner Ribbon — شحن مجاني */}
+                            {freeShipping && (
+                                <CornerRibbon className="bg-emerald-600">
+                                    <Truck className="w-3.5 h-3.5" strokeWidth={2.5} />
+                                    <span>شحن مجاني</span>
+                                </CornerRibbon>
+                            )}
+
+                            {/* Badges Column (فوق يمين) */}
+                            <div className="absolute top-4 right-4 z-20 flex flex-col items-start gap-2">
                                 {artwork.isSold && (
-                                    <div className="px-3 py-1.5 bg-primary text-white text-[10px] font-body font-bold tracking-[0.15em] uppercase">
+                                    <div className="px-3 py-1.5 bg-primary text-white text-[10px] font-body font-bold tracking-[0.15em] uppercase shadow-sm">
                                         مباع
                                     </div>
                                 )}
-                                {artwork.listedUnderPlan === 'opal_prestige' && (
-                                    <div className="px-3 py-1.5 bg-secondary text-white text-[10px] font-body font-bold tracking-[0.15em] uppercase">
-                                        VIP
+                                {artwork.isFeatured && (
+                                    <div className="px-3 py-1.5 bg-secondary text-white text-[10px] font-body font-bold flex items-center gap-1 shadow-sm">
+                                        <Star className="w-3 h-3 fill-white" strokeWidth={0} />
+                                        <span>مميزة</span>
                                     </div>
                                 )}
                             </div>
@@ -171,8 +215,8 @@ export default function ArtworkDetailsPage() {
                                         key={idx}
                                         onClick={() => setSelectedImageIndex(idx)}
                                         className={`shrink-0 w-20 h-20 overflow-hidden border-2 transition-premium ${idx === selectedImageIndex
-                                                ? 'border-secondary'
-                                                : 'border-transparent hover:border-outline-variant'
+                                            ? 'border-secondary'
+                                            : 'border-transparent hover:border-outline-variant'
                                             }`}
                                     >
                                         <img src={img} alt="" className="w-full h-full object-cover" />
@@ -215,12 +259,15 @@ export default function ArtworkDetailsPage() {
                                         </span>
                                     )}
                                 </div>
-                                <div>
+                                <div className="flex-1">
                                     <p className="text-xs font-body font-semibold tracking-[0.15em] uppercase text-on-surface-variant">
                                         الفنان
                                     </p>
-                                    <p className="text-base font-body font-medium text-on-surface group-hover/artist:text-primary transition-premium">
+                                    <p className="text-base font-body font-medium text-on-surface group-hover/artist:text-primary transition-premium flex items-center gap-1.5">
                                         {artwork.artist.name}
+                                        {artwork.artist.isVerified && (
+                                            <img src={badge} alt="موثق" className="w-6 h-6" />
+                                        )}
                                     </p>
                                 </div>
                             </Link>
@@ -242,6 +289,15 @@ export default function ArtworkDetailsPage() {
                                     <img className="w-10 h-10" src="/src/assets/sa.svg" alt="" />
                                 </span>
                             </div>
+                            {/* Free shipping inline */}
+                            {freeShipping && !artwork.isSold && (
+                                <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-full">
+                                    <Truck className="w-3.5 h-3.5 text-emerald-700" strokeWidth={2} />
+                                    <span className="text-xs font-body font-semibold text-emerald-800">
+                                        شحن مجاني على هذه اللوحة
+                                    </span>
+                                </div>
+                            )}
                         </div>
 
                         {/* Description */}
@@ -250,7 +306,7 @@ export default function ArtworkDetailsPage() {
                                 <p className="text-xs font-body font-semibold tracking-[0.2em] uppercase text-on-surface-variant mb-3">
                                     عن العمل
                                 </p>
-                                <p className="text-base font-body text-on-surface leading-relaxed">
+                                <p className="text-base font-body text-on-surface leading-relaxed whitespace-pre-wrap">
                                     {artwork.description}
                                 </p>
                             </div>
@@ -262,14 +318,14 @@ export default function ArtworkDetailsPage() {
                                 <SpecItem
                                     icon={Ruler}
                                     label="نوع الأبعاد"
-                                    value={artwork.dimensionType === '3D' ? 'ثلاثي الأبعاد (3D)' : 'ثنائي الأبعاد (2D)'}
+                                    value={artwork.dimensionType === '3D' ? 'ثلاثي الأبعاد' : 'ثنائي الأبعاد'}
                                 />
                             )}
                             {artwork.dimensions && (
                                 <SpecItem
                                     icon={Ruler}
                                     label="الأبعاد (سم)"
-                                    value={`${artwork.dimensions.width} × ${artwork.dimensions.height}${artwork.dimensions.depth ? ` × ${artwork.dimensions.depth}` : ''} سم`}
+                                    value={`${artwork.dimensions.width} × ${artwork.dimensions.height}${artwork.dimensions.depth ? ` × ${artwork.dimensions.depth}` : ''}`}
                                 />
                             )}
                             {(artwork.paintType || artwork.medium) && (
@@ -296,7 +352,7 @@ export default function ArtworkDetailsPage() {
                             {artwork.createdAt && (
                                 <SpecItem
                                     icon={Calendar}
-                                    label="سنة الاضافة"
+                                    label="سنة الإضافة"
                                     value={new Date(artwork.createdAt).getFullYear()}
                                 />
                             )}
@@ -323,27 +379,39 @@ export default function ArtworkDetailsPage() {
                             </div>
                         )}
 
-                        {/* Shipping Info */}
-                        <div className="bg-surface-container-low border border-outline-variant/40 p-5 space-y-3">
-                            <div className="flex items-start gap-3">
-                                <Truck className="w-5 h-5 text-secondary shrink-0 mt-0.5" strokeWidth={1.5} />
-                                <div>
-                                    <p className="text-sm font-body font-semibold text-on-surface">
-                                        شحن من {artwork.artist?.address?.city || 'السعودية'}
-                                    </p>
-                                    <p className="text-xs font-body text-on-surface-variant mt-0.5">
-                                        يتم حساب تكلفة الشحن عند الدفع
-                                    </p>
+                        {/* ═══ Shipping & Trust Info (محسّنة) ═══ */}
+                        <div className="space-y-3">
+                            {/* Free Shipping Callout (لو متاح) */}
+                            {freeShipping && !artwork.isSold && (
+                                <div className="relative overflow-hidden bg-gradient-to-l from-emerald-50 to-emerald-100/50 border border-emerald-300 rounded-xl p-4">
+                                    <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500" />
+                                    <div className="flex items-start gap-3">
+                                        <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
+                                            <Gift className="w-5 h-5 text-emerald-700" strokeWidth={2} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <p className="text-sm font-body font-bold text-emerald-900 mb-0.5">
+                                                 شحن مجاني على هذه اللوحة
+                                            </p>
+                                            <p className="text-xs font-body text-emerald-800/80 leading-relaxed">
+                                                الفنان من مشتركي Prestige — الشحن على حساب المنصة لهذه اللوحة
+                                            </p>
+                                        </div>
+                                    </div>
                                 </div>
-                            </div>
-                            <div className="flex items-start gap-3">
-                                <Shield className="w-5 h-5 text-secondary shrink-0 mt-0.5" strokeWidth={1.5} />
+                            )}
+
+                            {/* Authenticity */}
+                            <div className="bg-surface-container-low border border-outline-variant/40 p-4 flex items-start gap-3">
+                                <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center shrink-0">
+                                    <Shield className="w-5 h-5 text-secondary" strokeWidth={1.5} />
+                                </div>
                                 <div>
                                     <p className="text-sm font-body font-semibold text-on-surface">
                                         عمل فني أصيل وموثق
                                     </p>
                                     <p className="text-xs font-body text-on-surface-variant mt-0.5">
-                                        شهادة توثيق مع كل عمل
+                                         توثيق مع كل عمل
                                     </p>
                                 </div>
                             </div>
@@ -360,7 +428,7 @@ export default function ArtworkDetailsPage() {
                                     disabled={artwork.isSold || isInCartNow}
                                     icon={isInCartNow ? Check : ShoppingBag}
                                     iconPosition="start"
-                                    isLoading={isLoadingCart }
+                                    isLoading={isLoadingCart}
                                 >
                                     {artwork.isSold
                                         ? 'هذا العمل مباع'
@@ -372,9 +440,10 @@ export default function ArtworkDetailsPage() {
                                 <button
                                     onClick={handleFavorite}
                                     aria-label="المفضلة"
+                                    disabled={artwork.isSold}
                                     className={`w-14 h-14 shrink-0 flex items-center justify-center border transition-premium ${isFavoriteLocal
-                                            ? 'bg-primary/5 border-primary text-primary'
-                                            : 'border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary'
+                                        ? 'bg-primary/5 border-primary text-primary'
+                                        : 'border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary'
                                         }`}
                                 >
                                     {isLoadingFav ? <div className="animate-spin mt-2 rounded-full h-4 w-4 border-b-2 border-primary" /> : <Heart

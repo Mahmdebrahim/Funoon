@@ -1,6 +1,7 @@
 const NotificationService = require("../services/notification.service");
 const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
+const M = require("../utils/messages");
 
 // @desc    Get current user notifications
 // @route   GET /api/v1/notifications?unreadOnly=true&page=1
@@ -13,14 +14,14 @@ const getMyNotifications = catchAsync(async (req, res) => {
     unreadOnly: unreadOnly === "true",
   });
 
-  return ApiResponse.success(res, result, "Notifications retrieved");
+  return ApiResponse.success(res, result, M.notifications.retrieved);
 });
 
 // @desc    Get unread count only
 // @route   GET /api/v1/notifications/unread-count
 const getUnreadCount = catchAsync(async (req, res) => {
   const count = await NotificationService.getUnreadCount(req.user._id);
-  return ApiResponse.success(res, { unreadCount: count }, "Unread count");
+  return ApiResponse.success(res, { unreadCount: count }, M.notifications.unreadCount);
 });
 
 // @desc    Mark one notification as read
@@ -31,9 +32,9 @@ const markAsRead = catchAsync(async (req, res) => {
     req.user._id,
   );
   if (!notification) {
-    return ApiResponse.success(res, null, "Notification not found");
+    return ApiResponse.success(res, null, M.notifications.notFound);
   }
-  return ApiResponse.success(res, notification, "Marked as read");
+  return ApiResponse.success(res, notification, M.notifications.markedAsRead);
 });
 
 // @desc    Mark all as read
@@ -43,7 +44,7 @@ const markAllAsRead = catchAsync(async (req, res) => {
   return ApiResponse.success(
     res,
     { markedCount: count },
-    `Marked ${count} notifications as read`,
+    M.notifications.markedAllAsRead(count),
   );
 });
 

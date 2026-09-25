@@ -1,14 +1,15 @@
 // src/validators/withdrawal.validator.js
 const { body } = require("express-validator");
+const M = require("../utils/messages");
 
 const requestWithdrawalValidator = [
   body("amount")
     .notEmpty()
-    .withMessage("Amount is required")
+    .withMessage(M.validation.amountRequired)
     .isFloat({ min: 50 })
-    .withMessage("Minimum withdrawal amount is 50 SAR")
+    .withMessage(M.validation.withdrawalMinAmount)
     .isFloat({ max: 100000 })
-    .withMessage("Maximum withdrawal amount is 100,000 SAR"),
+    .withMessage(M.validation.withdrawalMaxAmount),
 ];
 
 module.exports = { requestWithdrawalValidator };

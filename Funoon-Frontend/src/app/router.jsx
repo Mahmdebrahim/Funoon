@@ -57,6 +57,7 @@ import AdminArtistsPage from "../features/admin/pages/AdminArtistsPage";
 import AdminArtworksPage from "../features/admin/pages/AdminArtworksPage";
 import AdminUsersPage from "../features/admin/pages/AdminUsersPage";
 import AdminAuditLogsPage from "../features/admin/pages/AdminAuditLogsPage";
+import AdminSupportPage from "../features/admin/pages/AdminSupportPage";
 
 // Reviews
 import ArtistReviewsPage from "../features/reviews/pages/ArtistReviewsPage";
@@ -199,6 +200,9 @@ export function AppRouter() {
         } />
         <Route path={ROUTES.ADMIN_AUDIT_LOGS} element={
           <ProtectedRoute roles={["admin"]}><AdminAuditLogsPage /></ProtectedRoute>
+        } />
+        <Route path={ROUTES.ADMIN_SUPPORT} element={
+          <ProtectedRoute roles={["admin"]}><AdminSupportPage /></ProtectedRoute>
         } />
       </Route>
 

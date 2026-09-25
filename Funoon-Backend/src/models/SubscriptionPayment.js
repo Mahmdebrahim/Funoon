@@ -1,6 +1,3 @@
-
-
-
 // src/models/SubscriptionPayment.js
 const mongoose = require("mongoose");
 
@@ -32,6 +29,8 @@ const subscriptionPaymentSchema = new mongoose.Schema(
     },
     moyasarPaymentId: {
       type: String,
+      unique: true,
+      sparse: true,
       index: true,
     },
     moyasarPaymentStatus: {
@@ -44,13 +43,32 @@ const subscriptionPaymentSchema = new mongoose.Schema(
       type: Date,
       default: () => {
         const date = new Date();
-        date.setHours(date.getHours() + 24); 
+        date.setHours(date.getHours() + 24);
         return date;
       },
     },
     failureReason: {
       type: String,
     },
+
+    scenario: {
+      type: String,
+      enum: ["new", "renewal", "upgrade"],
+      default: "new",
+    },
+
+    originalPlan: {
+      type: String,
+      default: null,
+    },
+
+    daysLeftAtPurchase: {
+      type: Number,
+      default: 0,
+    },
+
+    startDateAfterPayment: Date,
+    endDateAfterPayment: Date,
   },
   {
     timestamps: true,
@@ -60,6 +78,16 @@ const subscriptionPaymentSchema = new mongoose.Schema(
 // Indexes
 subscriptionPaymentSchema.index({ user: 1, createdAt: -1 });
 subscriptionPaymentSchema.index({ status: 1 });
+subscriptionPaymentSchema.index({ status: 1, createdAt: 1 });
+subscriptionPaymentSchema.index(
+  { expiresAt: 1 },
+  {
+    expireAfterSeconds: 0,
+    partialFilterExpression: { status: "PENDING" },
+  },
+);
+subscriptionPaymentSchema.index({ status: 1, expiresAt: 1 });
+subscriptionPaymentSchema.index({ user: 1, status: 1, paidAt: -1 });
 // subscriptionPaymentSchema.index(
 //   { user: 1, plan: 1, status: 1 },
 //   {

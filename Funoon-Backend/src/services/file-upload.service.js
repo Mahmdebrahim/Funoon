@@ -3,14 +3,31 @@ const path = require("path");
 const sharp = require("sharp");
 const { BadRequestError, InternalServerError } = require("../utils/api-error");
 const logger = require("../utils/logger");
+const M = require("../utils/messages");
 
 class FileUploadService {
   // Upload Avatar (Profile Picture)
   static async uploadAvatar(file, userId) {
     try {
-      if (!file) throw new BadRequestError("No file provided");
+      if (!file) throw new BadRequestError(M.upload.noFile);
       if (!file.mimetype.startsWith("image/"))
-        throw new BadRequestError("File must be an image");
+        throw new BadRequestError(M.upload.mustBeImage);
+
+      const buffer = file.buffer;
+      const isJpeg =
+        buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      const isPng =
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47;
+      const isWebP =
+        buffer.slice(0, 4).toString() === "RIFF" &&
+        buffer.slice(8, 12).toString() === "WEBP";
+
+      if (!isJpeg && !isPng && !isWebP) {
+        throw new BadRequestError("الصورة غير صالحة");
+      }
 
       const uploadDir = path.join(__dirname, "../../uploads/avatars");
       await fs.mkdir(uploadDir, { recursive: true });
@@ -31,23 +48,48 @@ class FileUploadService {
     } catch (error) {
       logger.error("Error uploading avatar:", error);
       if (error instanceof BadRequestError) throw error;
-      throw new InternalServerError("Failed to upload avatar");
+      throw new InternalServerError(M.general.serverError);
     }
   }
 
   // Upload single artwork image (used in controller)
+  // في FileUploadService.uploadArtworkImage:
   static async uploadArtworkImage(file, artworkId, index) {
     try {
-      if (!file) throw new BadRequestError("No file provided");
+      if (!file) throw new BadRequestError(M.upload.noFile);
+
+      // ✅ Layer 1: MIME check (من multer)
       if (!file.mimetype.startsWith("image/"))
-        throw new BadRequestError("File must be an image");
+        throw new BadRequestError(M.upload.mustBeImage);
+
+      // ✅ Layer 2: Magic bytes check (من الـ buffer نفسه)
+      const buffer = file.buffer;
+      const isJpeg =
+        buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      const isPng =
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47;
+      const isWebP =
+        buffer.slice(0, 4).toString() === "RIFF" &&
+        buffer.slice(8, 12).toString() === "WEBP";
+
+      if (!isJpeg && !isPng && !isWebP) {
+        throw new BadRequestError(
+          "Invalid image format (magic bytes check failed)",
+        );
+      }
+
+      // ✅ Layer 3: Path sanitization
+      const safeArtworkId = String(artworkId).replace(/[^a-zA-Z0-9]/g, "");
 
       const uploadDir = path.join(__dirname, "../../uploads/artworks");
       await fs.mkdir(uploadDir, { recursive: true });
 
       const timestamp = Date.now();
       const randomString = Math.random().toString(36).substring(2, 8);
-      const filename = `artwork-${artworkId}-${timestamp}-${index}-${randomString}.webp`;
+      const filename = `artwork-${safeArtworkId}-${timestamp}-${index}-${randomString}.webp`;
       const filepath = path.join(uploadDir, filename);
 
       await sharp(file.buffer)
@@ -56,14 +98,14 @@ class FileUploadService {
         .toFile(filepath);
 
       const imageUrl = `/uploads/artworks/${filename}`;
-      const key = `artwork-${artworkId}-${timestamp}-${index}`;
+      const key = `artwork-${safeArtworkId}-${timestamp}-${index}`;
 
       logger.info(`Artwork image uploaded: ${imageUrl}`);
       return { url: imageUrl, key, order: index };
     } catch (error) {
       logger.error("Error uploading artwork image:", error);
       if (error instanceof BadRequestError) throw error;
-      throw new InternalServerError("Failed to upload artwork image");
+      throw new InternalServerError(M.general.serverError);
     }
   }
 
@@ -71,9 +113,8 @@ class FileUploadService {
   static async uploadArtworkImages(files, artworkId) {
     try {
       if (!files || files.length === 0)
-        throw new BadRequestError("No files provided");
-      if (files.length > 10)
-        throw new BadRequestError("Maximum 10 images allowed");
+        throw new BadRequestError(M.upload.noFiles);
+      if (files.length > 10) throw new BadRequestError(M.upload.maxImages(10));
 
       const uploadPromises = files.map((file, index) =>
         this.uploadArtworkImage(file, artworkId, index),
@@ -85,16 +126,32 @@ class FileUploadService {
     } catch (error) {
       logger.error("Error uploading artwork images:", error);
       if (error instanceof BadRequestError) throw error;
-      throw new InternalServerError("Failed to upload artwork images");
+      throw new InternalServerError(M.general.serverError);
     }
   }
 
   // Upload Cover Image (Artist Profile Banner)
   static async uploadCoverImage(file, userId) {
     try {
-      if (!file) throw new BadRequestError("No file provided");
+      if (!file) throw new BadRequestError(M.upload.noFile);
       if (!file.mimetype.startsWith("image/"))
-        throw new BadRequestError("File must be an image");
+        throw new BadRequestError(M.upload.mustBeImage);
+
+      const buffer = file.buffer;
+      const isJpeg =
+        buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      const isPng =
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47;
+      const isWebP =
+        buffer.slice(0, 4).toString() === "RIFF" &&
+        buffer.slice(8, 12).toString() === "WEBP";
+
+      if (!isJpeg && !isPng && !isWebP) {
+        throw new BadRequestError("الصورة غير صالحة");
+      }
 
       const uploadDir = path.join(__dirname, "../../uploads/covers");
       await fs.mkdir(uploadDir, { recursive: true });
@@ -116,7 +173,7 @@ class FileUploadService {
     } catch (error) {
       logger.error("Error uploading cover image:", error);
       if (error instanceof BadRequestError) throw error;
-      throw new InternalServerError("Failed to upload cover image");
+      throw new InternalServerError(M.general.serverError);
     }
   }
 
@@ -126,11 +183,11 @@ class FileUploadService {
       if (!fileUrl) return;
 
       const filename = fileUrl.split("/").pop();
-     const folder = fileUrl.includes("avatars")
-       ? "avatars"
-       : fileUrl.includes("covers")
-         ? "covers"
-         : "artworks";
+      const folder = fileUrl.includes("avatars")
+        ? "avatars"
+        : fileUrl.includes("covers")
+          ? "covers"
+          : "artworks";
       const filepath = path.join(
         __dirname,
         `../../uploads/${folder}/${filename}`,
@@ -186,37 +243,36 @@ class FileUploadService {
 
   // Delete all artwork images by artworkId
   static async deleteArtworkImages(artworkId) {
-    try {
-      const uploadDir = path.join(__dirname, "../../uploads/artworks");
-      const files = await fs.readdir(uploadDir);
+  try {
+    const uploadDir = path.join(__dirname, "../../uploads/artworks");
+    const files = await fs.readdir(uploadDir);
 
-      // Find files that belong to this artwork
-      const artworkFiles = files.filter((file) =>
-        file.startsWith(`artwork-${artworkId}-`),
-      );
+    // ✅ sanitize للأمان
+    const safeArtworkId = String(artworkId).replace(/[^a-zA-Z0-9]/g, "");
 
-      if (artworkFiles.length === 0) {
-        logger.warn(`No files found for artwork: ${artworkId}`);
-        return;
-      }
+    const artworkFiles = files.filter((file) =>
+      file.startsWith(`artwork-${safeArtworkId}-`),
+    );
 
-      // Delete each file
-      const deletePromises = artworkFiles.map((file) =>
-        fs.unlink(path.join(uploadDir, file)),
-      );
-      await Promise.all(deletePromises);
-
-      logger.info(
-        `Deleted ${artworkFiles.length} files for artwork: ${artworkId}`,
-      );
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        logger.warn(`Artworks directory not found`);
-        return;
-      }
-      logger.error("Error deleting artwork images:", error);
+    if (artworkFiles.length === 0) {
+      logger.warn(`No files found for artwork: ${artworkId}`);
+      return;
     }
+
+    const deletePromises = artworkFiles.map((file) =>
+      fs.unlink(path.join(uploadDir, file)),
+    );
+    await Promise.all(deletePromises);
+
+    logger.info(`Deleted ${artworkFiles.length} files for artwork: ${artworkId}`);
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      logger.warn(`Artworks directory not found`);
+      return;
+    }
+    logger.error("Error deleting artwork images:", error);
   }
+}
 }
 
 module.exports = FileUploadService;

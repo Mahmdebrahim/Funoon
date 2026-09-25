@@ -14,6 +14,7 @@ const { PLAN_CONFIG } = require("../models/User");
 const Order = require("../models/Order");
 const Wallet = require("../models/Wallet");
 const ArtworkView = require("../models/ArtworkView");
+const M = require("../utils/messages");
 
 
 // @desc    Get all artists (sorted by plan: Prestige > Plus > Classic)
@@ -93,7 +94,7 @@ const getArtistPublicProfile = catchAsync(async (req, res, next) => {
   const { artistId } = req.params;
 
   if (!mongoose.Types.ObjectId.isValid(artistId)) {
-    throw new BadRequestError("Invalid artist ID");
+    throw new BadRequestError(M.user.userIdInvalid);
   }
 
   const artist = await User.findById(artistId).select(
@@ -101,40 +102,64 @@ const getArtistPublicProfile = catchAsync(async (req, res, next) => {
   );
 
   if (!artist || artist.role !== "artist" || artist.isActive === false) {
-    throw new NotFoundError("Artist not found");
+    throw new NotFoundError(M.user.artistNotFound);
   }
 
-  // ✅ حساب زيارة للبروفايل
+  // ═══════════════════════════════════════════════════
+  // ✅ حساب زيارة للبروفايل — Fixed Version
+  // ═══════════════════════════════════════════════════
   const userId = req.user?._id;
   const ipAddress =
     req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
     req.ip ||
     req.connection?.remoteAddress;
 
-  const expiresAt = new Date();
-  expiresAt.setHours(expiresAt.getHours() + 24);
+  // ✅ تحويل لـ ObjectId (type safety)
+  const profileObjectId = new mongoose.Types.ObjectId(artistId);
+  const userObjectId = userId ? new mongoose.Types.ObjectId(String(userId)) : null;
 
-  const viewQuery = userId
-    ? { profile: artistId, user: userId, expiresAt: { $gt: new Date() } }
-    : { profile: artistId, ipAddress, expiresAt: { $gt: new Date() } };
+  console.log("=== Profile View Debug ===");
+  console.log("artistId:", artistId, "→ profileObjectId:", profileObjectId);
+  console.log("userId:", userId, "→ userObjectId:", userObjectId);
+  console.log("ipAddress:", ipAddress);
 
-  const result = await ProfileView.findOneAndUpdate(
-    viewQuery,
-    {
-      $set: {
-        profile: artistId,
-        user: userId || null,
-        ipAddress: userId ? null : ipAddress,
-        viewedAt: new Date(),
-        expiresAt,
+  // ✅ لو مفيش userId ولا ipAddress، مش هنقدر نتتبع
+  if (!userObjectId && !ipAddress) {
+    console.warn("⚠️ No userId and no ipAddress — skipping view tracking");
+  } else {
+    const now = new Date();
+    const expiresAt = new Date();
+    expiresAt.setHours(expiresAt.getHours() + 24);
+
+    const viewQuery = userObjectId
+      ? { profile: profileObjectId, user: userObjectId, expiresAt: { $gt: now } }
+      : { profile: profileObjectId, ipAddress, expiresAt: { $gt: now } };
+
+    console.log("viewQuery:", JSON.stringify(viewQuery, null, 2));
+
+    const result = await ProfileView.findOneAndUpdate(
+      viewQuery,
+      {
+        $set: {
+          profile: profileObjectId,
+          user: userObjectId,
+          ipAddress: userObjectId ? null : ipAddress,
+          viewedAt: new Date(),
+          expiresAt,
+        },
       },
-    },
-    { upsert: true, new: true, includeResultMetadata: true },
-  );
+      { upsert: true, new: true, includeResultMetadata: true },
+    );
 
-  if (result.lastErrorObject && !result.lastErrorObject.updatedExisting) {
-    await User.findByIdAndUpdate(artistId, { $inc: { profileViewsCount: 1 } });
-    artist.profileViewsCount = (artist.profileViewsCount || 0) + 1;
+    console.log("result.lastErrorObject:", result.lastErrorObject);
+
+    if (result.lastErrorObject && !result.lastErrorObject.updatedExisting) {
+      console.log("✅ New view — incrementing profileViewsCount");
+      await User.findByIdAndUpdate(artistId, { $inc: { profileViewsCount: 1 } });
+      artist.profileViewsCount = (artist.profileViewsCount || 0) + 1;
+    } else {
+      console.log("ℹ️ Existing view within 24h — not incrementing");
+    }
   }
 
   const artworks = await Artwork.find({
@@ -149,9 +174,6 @@ const getArtistPublicProfile = catchAsync(async (req, res, next) => {
 
   const planConfig = PLAN_CONFIG[artist.subscription.plan];
 
-  // ═══════════════════════════════════════════════════
-  // ✅ Custom Profile + Badge
-  // ═══════════════════════════════════════════════════
   const isVerified = planConfig?.features?.verifiedBadge || false;
 
   return ApiResponse.success(
@@ -166,14 +188,9 @@ const getArtistPublicProfile = catchAsync(async (req, res, next) => {
       avgRating: artist.avgRating || 0,
       reviewsCount: artist.reviewsCount || 0,
       memberSince: artist.createdAt,
-
-      // ✅ Custom Profile
       coverImage: artist.coverImage || null,
       socialLinks: artist.socialLinks || {},
-
-      // ✅ Badge
       isVerified,
-
       plan: {
         id: artist.subscription.plan,
         label: planConfig?.label || "Free",
@@ -252,10 +269,10 @@ const getDashboardStats = catchAsync(async (req, res, next) => {
     {
       $group: {
         _id: null,
-        totalSales: { $sum: "$financials.totalAmount" }, // حجم المبيعات الكلي
-        totalEarnings: { $sum: "$financials.totalArtistEarning" }, // ✅ أرباح الفنان الفعلية
-        totalCommission: { $sum: "$financials.totalCommission" }, // عمولة الموقع
-        totalShipping: { $sum: "$financials.shippingCost" }, // تكلفة الشحن
+        totalSales: { $sum: "$financials.totalAmount" }, 
+        totalEarnings: { $sum: "$financials.totalArtistEarning" }, 
+        totalCommission: { $sum: "$financials.totalCommission" },
+        totalShipping: { $sum: "$financials.shippingCost" },
         totalOrders: { $sum: 1 },
       },
     },
@@ -301,10 +318,10 @@ const getDashboardStats = catchAsync(async (req, res, next) => {
     res,
     {
       sales: {
-        totalSales: salesStats[0]?.totalSales || 0, // حجم المبيعات
-        totalEarnings: salesStats[0]?.totalEarnings || 0, // ✅ أرباح الفنان
-        totalCommission: salesStats[0]?.totalCommission || 0, // عمولة الموقع
-        totalShipping: salesStats[0]?.totalShipping || 0, // الشحن
+        totalSales: salesStats[0]?.totalSales || 0,
+        totalEarnings: salesStats[0]?.totalEarnings || 0, 
+        totalCommission: salesStats[0]?.totalCommission || 0, 
+        totalShipping: salesStats[0]?.totalShipping || 0,
         totalOrders: salesStats[0]?.totalOrders || 0,
         activeOrders,
       },
@@ -403,16 +420,18 @@ const getMyArtworksAnalytics = catchAsync(async (req, res, next) => {
     artworks: [],
     topByViews: [],
     topByFavorites: [],
-    topByOrders: [],
+    topByEarnings: [],        // ✅ جديد: بدلاً من topByOrders
+    lostOpportunities: [],    // ✅ جديد: فرص ضائعة
   };
 
   if (!artworks.length) {
-    return ApiResponse.success(res, empty, "No artworks yet");
+    return ApiResponse.success(res, empty, M.user.noArtworksYet);
   }
 
   const artworkIds = artworks.map((a) => a._id);
 
-  // ─── 1. طلبات + إيرادات (من financials) ───
+  // ─── 1. طلبات + إيرادات ───
+  // ملاحظة: الـ status filter بيستبعد CANCELLED بالفعل، فمفيش طلبات ملغية تلقائياً هتدخل
   const orderStats = await Order.aggregate([
     {
       $match: {
@@ -420,6 +439,11 @@ const getMyArtworksAnalytics = catchAsync(async (req, res, next) => {
         status: {
           $in: ["PAID", "PROCESSING", "SHIPPED", "DELIVERED", "COMPLETED"],
         },
+        // استبعاد احتياطي للطلبات الملغية تلقائياً
+        $nor: [
+          { status: "CANCELLED", cancellationReason: "expired_pending_order" },
+          { status: "CANCELLED", "payment.paidAt": null },
+        ],
       },
     },
     { $unwind: "$items" },
@@ -436,7 +460,7 @@ const getMyArtworksAnalytics = catchAsync(async (req, res, next) => {
 
   const orderMap = new Map(orderStats.map((s) => [s._id.toString(), s]));
 
-  // ─── 2. مشاهدات من ArtworkView (raw) — للفترة المحددة ───
+  // ─── 2. مشاهدات الفترة ───
   const periodViewsAgg = await ArtworkView.aggregate([
     {
       $match: {
@@ -497,8 +521,8 @@ const getMyArtworksAnalytics = catchAsync(async (req, res, next) => {
       price: artwork.price,
       isSold: artwork.isSold,
       isActive: artwork.isActive,
-      allTimeViews: artwork.viewsCount || 0, // إجمالي دائم
-      periodViews: periodCount, // في الفترة المحددة
+      allTimeViews: artwork.viewsCount || 0,
+      periodViews: periodCount,
       favorites: artwork.favoritesCount || 0,
       orders,
       revenue,
@@ -528,8 +552,14 @@ const getMyArtworksAnalytics = catchAsync(async (req, res, next) => {
   );
   summary.periodViews = periodViews;
 
+  // ─── 6. Top Lists ───
   const sortBy = (key) =>
     [...artworksWithStats].sort((a, b) => b[key] - a[key]).slice(0, 5);
+
+  const lostOpportunities = artworksWithStats
+    .filter((a) => a.periodViews >= 10 && a.orders === 0 && !a.isSold && a.isActive)
+    .sort((a, b) => b.periodViews - a.periodViews)
+    .slice(0, 5);
 
   return ApiResponse.success(
     res,
@@ -540,7 +570,8 @@ const getMyArtworksAnalytics = catchAsync(async (req, res, next) => {
       artworks: artworksWithStats,
       topByViews: sortBy("periodViews"),
       topByFavorites: sortBy("favorites"),
-      topByOrders: sortBy("orders"),
+      topByEarnings: sortBy("earnings"),   
+      lostOpportunities,                   
     },
     "Artworks analytics retrieved",
   );

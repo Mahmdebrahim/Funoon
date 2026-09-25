@@ -72,7 +72,7 @@ export default function ArtistsPage() {
             {/* Search */}
             <div className="relative w-full sm:w-72">
               <Search
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-on-surface-variant)] pointer-events-none"
+                className="absolute right-3 top-5 -translate-y-1/2 w-4 h-4 text-[var(--color-on-surface-variant)] pointer-events-none"
                 strokeWidth={1.5}
               />
               <input
@@ -85,7 +85,7 @@ export default function ArtistsPage() {
               {filters.search && (
                 <button
                   onClick={() => setFilter("search", "")}
-                  className="absolute left-3 top-1/2 -translate-y-1/2"
+                  className="absolute left-3 top-5 -translate-y-1/2"
                 >
                   <X className="w-4 h-4 text-[var(--color-on-surface-variant)]" strokeWidth={1.5} />
                 </button>
@@ -129,8 +129,6 @@ export default function ArtistsPage() {
 // ═══════════════════════════════════════════════════
 function ArtistCard({ artist }) {
   const avatarUrl = getMediaUrl(artist.avatar);
-  const isPrestige = artist.plan?.id === "opal_prestige";
-  const isPlus = artist.plan?.id === "opal_plus";
   const isVerified = artist.isVerified;
 
   return (
@@ -138,17 +136,6 @@ function ArtistCard({ artist }) {
       to={`/artists/${artist._id}`}
       className="group relative  overflow-hidden hover:border-[var(--color-primary)]/40 transition-premium block"
     >
-      {/* Plan Badge */}
-      {(isPrestige || isPlus) && (
-        <div
-          className={`absolute top-3 right-3 z-10 flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold tracking-widest uppercase ${isPrestige ? "bg-[var(--color-primary)] text-white" : "bg-[var(--color-secondary)]/90 text-white"
-            }`}
-        >
-          <Award className="w-2.5 h-2.5" strokeWidth={2.5} />
-          {artist.plan?.label}
-        </div>
-      )}
-
       {/* Avatar */}
       <div className="aspect-square overflow-hidden bg-[var(--color-surface-container)]">
         {avatarUrl ? (
@@ -161,7 +148,7 @@ function ArtistCard({ artist }) {
       </div>
 
       {/* Info */}
-      <div className="p-4">
+      <div className="py-4">
         {/* Name + Verified Badge */}
         <div className="flex items-center gap-1.5 mb-1">
           <h3 className="font-display text-base text-[var(--color-on-surface)] truncate group-hover:text-[var(--color-primary)] transition-premium">

@@ -3,6 +3,7 @@ const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
 const eventEmitter = require("../events/event-emitter");
 const EVENTS = require("../events/events");
+const M = require("../utils/messages");
 
 // @desc    Create support message (public + rate limited)
 // @route   POST /api/v1/support
@@ -10,7 +11,7 @@ const createContactMessage = catchAsync(async (req, res) => {
   const { name, email, topic, message } = req.body;
 
   const ticket = await SupportTicket.create({
-    user: req.user?._id || null, // لو مسجل دخول نربطه بالحساب
+    user: req.user?._id || null,
     name,
     email,
     topic,
@@ -28,15 +29,39 @@ const createContactMessage = catchAsync(async (req, res) => {
   return ApiResponse.created(
     res,
     ticket,
-    "تم استلام رسالتك بنجاح — سنرد عليك خلال 24 ساعة عمل.",
+    M.admin.ticketCreated,
   );
 });
 
-// @desc    Admin: list tickets
+
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// @desc    Admin: list tickets (مع دعم البحث برقم التذكرة)
 // @route   GET /api/v1/admin/support
 const getSupportTickets = catchAsync(async (req, res) => {
-  const { status = "NEW", page = 1, limit = 20 } = req.query;
+  const { status = "all", page = 1, limit = 20, q = "" } = req.query;
+
   const filter = status !== "all" ? { status } : {};
+
+  if (q.trim()) {
+    const query = escapeRegex(q.trim().replace(/^#/, "")); // نشيل الـ # ونعمل escape
+
+    filter.$or = [
+      { name: { $regex: query, $options: "i" } },
+      { email: { $regex: query, $options: "i" } },
+      { message: { $regex: query, $options: "i" } },
+      // ✅ بحث برقم التذكرة: نحوّل الـ ObjectId لـ string الأول
+      {
+        $expr: {
+          $regexMatch: {
+            input: { $toString: "$_id" },
+            regex: query,
+            options: "i",
+          },
+        },
+      },
+    ];
+  }
+
   const skip = (Number(page) - 1) * Number(limit);
 
   const [tickets, total] = await Promise.all([
@@ -57,7 +82,7 @@ const getSupportTickets = catchAsync(async (req, res) => {
         pages: Math.ceil(total / Number(limit)),
       },
     },
-    "Tickets retrieved",
+    M.admin.ticketsRetrieved,
   );
 });
 
@@ -71,8 +96,8 @@ const updateTicketStatus = catchAsync(async (req, res) => {
     { new: true, runValidators: true },
   );
   if (!ticket)
-    throw new (require("../utils/api-error").NotFoundError)("Ticket not found");
-  return ApiResponse.success(res, ticket, "Ticket updated");
+    throw new (require("../utils/api-error").NotFoundError)(M.admin.ticketNotFound);
+  return ApiResponse.success(res, ticket, M.admin.ticketUpdated);
 });
 
 module.exports = {

@@ -33,7 +33,6 @@ export default function SubscriptionPage() {
     const [isLoad, setIsLoad] = useState(false);
     const [selectedPlanId, setSelectedPlanId] = useState(null);
 
-    // ✅ لو مش عامل login، اعتبر مفيش اشتراك ومفيش loading/error
     const effectiveSubscription = isAuthenticated ? subscription : null;
     const effectiveIsLoading = isAuthenticated ? isLoading : false;
     const effectiveIsError = isAuthenticated ? isError : false;
@@ -42,7 +41,7 @@ export default function SubscriptionPage() {
     const currentPlanId = effectiveSubscription?.plan;
     const currentPlan = currentPlanId ? getPlanById(currentPlanId) : null;
 
-    // ═══ Loading State (Skeleton) ═══
+    // Loading State
     if (effectiveIsLoading) {
         return (
             <div className="min-h-screen bg-[var(--color-surface)] py-16 px-4" dir="rtl">
@@ -77,7 +76,7 @@ export default function SubscriptionPage() {
         );
     }
 
-    // ═══ Error State: يظهر فقط لو المستخدم مسجل والـ endpoint فشل فعلاً ═══
+    // Error State
     if (effectiveIsError) {
         return (
             <div
@@ -102,26 +101,11 @@ export default function SubscriptionPage() {
         );
     }
 
-    // ═══ Helper: هل الباقة المعروضة أعلى من الحالية؟ ═══
-    const planOrder = { opal_classic: 1, opal_plus: 2, opal_prestige: 3 };
-
-    const isUpgrade = (planId) => {
-        if (!isSubscribed) return false;
-        return planOrder[planId] > planOrder[currentPlanId];
-    };
-
-    const isDowngrade = (planId) => {
-        if (!isSubscribed) return false;
-        return planOrder[planId] < planOrder[currentPlanId];
-    };
-
     const handleSubscribe = async (planId) => {
         if (isLoad) return;
 
-        // ✅ لو مش عامل login: متعملش API call أصلاً
         if (!isAuthenticated) {
             toast.error("سجّل دخولك أولاً للاشتراك في الباقة");
-
             const redirectTo = `${location.pathname}${location.search || ""}`;
             navigate(`/login?redirect=${encodeURIComponent(redirectTo)}`);
             return;
@@ -131,6 +115,16 @@ export default function SubscriptionPage() {
         setSelectedPlanId(planId);
 
         try {
+            const quote = await subscriptionsService.getQuote(planId);
+
+            if (!quote?.canPurchase) {
+                toast.error(quote?.message || "لا يمكن الاشتراك في هذه الباقة حالياً");
+                setIsLoad(false);
+                setSelectedPlanId(null);
+                return;
+            }
+
+            // ✅ الخطوة 2: ابدأ عملية الدفع
             const response = await subscriptionsService.purchase(planId);
 
             if (!response?.invoiceId) {
@@ -143,10 +137,6 @@ export default function SubscriptionPage() {
             navigate(`/subscription/checkout?invoice=${response.invoiceId}&plan=${planId}`);
         } catch (err) {
             console.error("❌ Purchase error:", err);
-            console.error("❌ Error response:", err?.response?.data);
-            console.error("❌ Error status:", err?.response?.status);
-            console.error("❌ Error message:", err?.message);
-
             const message =
                 err?.response?.data?.message ||
                 err?.data?.message ||
@@ -162,7 +152,7 @@ export default function SubscriptionPage() {
     return (
         <div className="min-h-screen bg-[var(--color-surface)] py-16 px-4 font-body" dir="rtl">
             <div className="max-w-6xl mx-auto">
-                {/* ═══ Header ═══ */}
+                {/* Header */}
                 <div className="text-center mb-10">
                     <h1 className="font-display text-3xl md:text-5xl text-[var(--color-on-surface)] tracking-tight mb-3">
                         {isSubscribed
@@ -177,7 +167,7 @@ export default function SubscriptionPage() {
                     </p>
                 </div>
 
-                {/* ═══ Current Plan Banner ═══ */}
+                {/* Current Plan Banner */}
                 {isSubscribed && currentPlan && (
                     <div className="mb-10 bg-gradient-to-l from-emerald-500 to-teal-600 rounded-2xl overflow-hidden shadow-lg">
                         <div className="p-5 text-white flex flex-wrap items-center justify-between gap-4">
@@ -222,7 +212,7 @@ export default function SubscriptionPage() {
                             <div className="bg-white/10 px-5 py-2.5 text-xs text-white border-t border-white/10 flex items-center gap-2">
                                 <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
                                 <span>
-                                    ترقى إلى <strong>أوبال برستيج</strong> — شارة ✓ فنان موثق + شحن مجاني
+                                    ترقى إلى <strong>أوبال برستيج</strong> — شارة فنان vip  +  شحن مجاني
                                     لمشتريك في أول 10 طلبات سنوياً
                                 </span>
                             </div>
@@ -230,7 +220,7 @@ export default function SubscriptionPage() {
                     </div>
                 )}
 
-                {/* ═══ Pricing Cards ═══ */}
+                {/* Pricing Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
                     {PLANS.map((plan) => {
                         const isCurrentPlan = currentPlanId === plan.id && isSubscribed;
@@ -252,12 +242,11 @@ export default function SubscriptionPage() {
                                             plan={plan}
                                             isCurrentPlan={isCurrentPlan}
                                             isSubscribed={isSubscribed}
-                                            isUpgrade={isUpgrade(plan.id)}
-                                            isDowngrade={isDowngrade(plan.id)}
-                                            popular
+                                            currentPlanId={currentPlanId}
                                             onSubscribe={handleSubscribe}
                                             isLoading={isPlanLoading}
                                             disabled={isLoad}
+                                            popular
                                         />
                                     </div>
                                 </div>
@@ -276,19 +265,18 @@ export default function SubscriptionPage() {
                                     plan={plan}
                                     isCurrentPlan={isCurrentPlan}
                                     isSubscribed={isSubscribed}
-                                    isUpgrade={isUpgrade(plan.id)}
-                                    isDowngrade={isDowngrade(plan.id)}
-                                    popular={false}
+                                    currentPlanId={currentPlanId}
                                     onSubscribe={handleSubscribe}
                                     isLoading={isPlanLoading}
                                     disabled={isLoad}
+                                    popular={false}
                                 />
                             </div>
                         );
                     })}
                 </div>
 
-                {/* ═══ Comparison Table (Collapsible) ═══ */}
+                {/* Comparison Table */}
                 <div className="mt-14">
                     <button
                         onClick={() => setShowComparison(!showComparison)}
@@ -359,12 +347,12 @@ export default function SubscriptionPage() {
                     )}
                 </div>
 
-                {/* ═══ FAQ Teaser ═══ */}
+                {/* FAQ Teaser */}
                 <div className="mt-10 text-center">
                     <p className="text-xs text-[var(--color-on-surface-variant)]">
                         لديك أسئلة؟{" "}
                         <Link
-                            to="/support"
+                            to="/contact-us"
                             className="text-[var(--color-primary)] hover:underline font-semibold"
                         >
                             تواصل مع فريق الدعم
@@ -376,9 +364,7 @@ export default function SubscriptionPage() {
     );
 }
 
-// ═══════════════════════════════════════════════════
 // Cell Helper
-// ═══════════════════════════════════════════════════
 function Cell({ value }) {
     if (value === true) {
         return (
@@ -410,20 +396,32 @@ function Cell({ value }) {
     );
 }
 
-// ═══════════════════════════════════════════════════
 // Card Inner
-// ═══════════════════════════════════════════════════
 function CardInner({
     plan,
     isCurrentPlan,
     isSubscribed,
-    isUpgrade,
-    isDowngrade,
-    popular,
+    currentPlanId,
     onSubscribe,
     isLoading,
     disabled,
+    popular,
 }) {
+    const planOrder = { opal_classic: 1, opal_plus: 2, opal_prestige: 3 };
+    
+    const isUpgrade = () => {
+        if (!isSubscribed) return false;
+        return planOrder[plan.id] > planOrder[currentPlanId];
+    };
+
+    const isDowngrade = () => {
+        if (!isSubscribed) return false;
+        return planOrder[plan.id] < planOrder[currentPlanId];
+    };
+
+    const upgrade = isUpgrade();
+    const downgrade = isDowngrade();
+
     return (
         <>
             <div className="mb-5">
@@ -496,20 +494,20 @@ function CardInner({
                     <Check className="w-4 h-4" strokeWidth={3} />
                     باقتك الحالية
                 </div>
-            ) : isDowngrade ? (
+            ) : downgrade ? (
                 <div className="w-full py-3 rounded-full text-center text-sm font-medium text-[var(--color-on-surface-variant)] bg-[var(--color-surface-container-low)] border border-[var(--color-outline-variant)]/40">
-                    تخفيض الباقة
+                    تخفيض الباقة غير متاح حالياً
                 </div>
             ) : (
                 <Button
                     variant={popular ? "primary" : "outline"}
                     fullWidth
-                    icon={isUpgrade ? ArrowUpCircle : popular ? Crown : ChevronRight}
+                    icon={upgrade ? ArrowUpCircle : popular ? Crown : ChevronRight}
                     onClick={() => onSubscribe(plan.id)}
                     isLoading={isLoading}
                     disabled={disabled}
                 >
-                    {isUpgrade ? "ترقية الباقة" : isSubscribed ? "تغيير الباقة" : "اشترك الآن"}
+                    {upgrade ? "ترقية الباقة" : isSubscribed ? "تجديد الاشتراك" : "اشترك الآن"}
                 </Button>
             )}
         </>

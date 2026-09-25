@@ -2,7 +2,60 @@ import { useEffect, useRef, useState, useCallback } from "react";
 
 const MOYASAR_JS = "https://cdn.moyasar.com/mpf/1.12.0/moyasar.js";
 const MOYASAR_CSS = "https://cdn.moyasar.com/mpf/1.12.0/moyasar.css";
+const POLL_INTERVAL = 100;
+const POLL_MAX_ATTEMPTS = 100;
+const RENDER_FALLBACK_MS = 8000;
 
+function injectCss() {
+  if (!document.getElementById("moyasar-css")) {
+    const link = document.createElement("link");
+    link.id = "moyasar-css";
+    link.rel = "stylesheet";
+    link.href = MOYASAR_CSS;
+    document.head.appendChild(link);
+  }
+}
+
+function loadMoyasarScript() {
+  return new Promise((resolve, reject) => {
+    if (window.Moyasar) return resolve();
+
+    let script = document.querySelector(`script[src="${MOYASAR_JS}"]`);
+
+    // ✅ لو محاولة سابقة فشلت، امسح السكربت وجرب من جديد
+    if (script?.dataset.state === "error") {
+      script.remove();
+      script = null;
+    }
+
+    if (!script) {
+      script = document.createElement("script");
+      script.src = MOYASAR_JS;
+      script.async = true;
+      script.dataset.state = "loading";
+      script.onload = () => {
+        script.dataset.state = "loaded";
+        resolve();
+      };
+      script.onerror = () => {
+        script.dataset.state = "error";
+        reject(new Error("Moyasar script failed to load"));
+      };
+      document.body.appendChild(script);
+      return;
+    }
+
+    // السكربت موجود وبيتحمل دلوقتي → استنى
+    script.addEventListener("load", () => resolve(), { once: true });
+    script.addEventListener(
+      "error",
+      () => reject(new Error("Moyasar script failed")),
+      { once: true },
+    );
+  });
+}
+
+// ═══ Main Hook ═══
 export function useMoyasarForm({
   containerRef,
   invoiceId,
@@ -11,14 +64,19 @@ export function useMoyasarForm({
   callbackPath = "/payment/success",
   enabled = true,
 }) {
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(() =>
+    Boolean(enabled && invoiceId),
+  );
   const [error, setError] = useState(false);
+
   const observerRef = useRef(null);
   const fallbackRef = useRef(null);
+  const pollRef = useRef(null);
+  const pollAttemptsRef = useRef(0);
   const initCountRef = useRef(0);
-  const hasInitRun = useRef(false); // <--- 1. ده العلم الجديد
+  const mountedRef = useRef(true);
 
-  const cleanup = useCallback(() => {
+  const clearAll = useCallback(() => {
     if (observerRef.current) {
       observerRef.current.disconnect();
       observerRef.current = null;
@@ -27,43 +85,51 @@ export function useMoyasarForm({
       clearTimeout(fallbackRef.current);
       fallbackRef.current = null;
     }
+    if (pollRef.current) {
+      clearTimeout(pollRef.current);
+      pollRef.current = null;
+    }
   }, []);
 
   const initForm = useCallback(() => {
-    if (!enabled || !invoiceId) return; // <--- صلحت دي كان ناقص ||
+    if (!mountedRef.current || !enabled || !invoiceId) return;
 
     const container = containerRef.current;
-    if (!container) {
-      setTimeout(initForm, 100);
-      return;
-    }
-    if (!window.Moyasar) {
-      setTimeout(initForm, 100);
-      return;
-    }
 
-    cleanup();
+    if (!container || !window.Moyasar) {
+      if (pollAttemptsRef.current >= POLL_MAX_ATTEMPTS) {
+        setError(true);
+        setIsLoading(false);
+        return;
+      }
+      pollAttemptsRef.current += 1;
+      pollRef.current = setTimeout(initForm, POLL_INTERVAL);
+      return;
+    }
+    pollAttemptsRef.current = 0;
+    pollRef.current = null;
+
+    clearAll();
 
     initCountRef.current += 1;
     const thisInitId = initCountRef.current;
 
     container.innerHTML = "";
-    setIsLoading(true);
     setError(false);
+    setIsLoading(true);
+
+    const checkForm = () =>
+      container.querySelector("form") ||
+      container.querySelector("input") ||
+      container.querySelector(".mysr-form") ||
+      container.childNodes.length > 0;
 
     const observer = new MutationObserver(() => {
       if (thisInitId !== initCountRef.current) {
         observer.disconnect();
         return;
       }
-
-      const hasForm =
-        container.querySelector("form") ||
-        container.querySelector("input") ||
-        container.querySelector(".mysr-form") ||
-        container.childNodes.length > 0;
-
-      if (hasForm) {
+      if (checkForm()) {
         console.log("[Moyasar] form rendered ✅");
         setIsLoading(false);
         setError(false);
@@ -75,9 +141,15 @@ export function useMoyasarForm({
         }
       }
     });
-
     observerRef.current = observer;
     observer.observe(container, { childList: true, subtree: true });
+
+    if (checkForm()) {
+      setIsLoading(false);
+      observer.disconnect();
+      observerRef.current = null;
+      return;
+    }
 
     try {
       window.Moyasar.init({
@@ -100,27 +172,17 @@ export function useMoyasarForm({
     }
 
     fallbackRef.current = setTimeout(() => {
-      if (thisInitId !== initCountRef.current) return;
-
-      const hasForm =
-        container.querySelector("form") ||
-        container.querySelector("input") ||
-        container.querySelector(".mysr-form");
-
-      if (!hasForm) {
+      if (thisInitId !== initCountRef.current || !mountedRef.current) return;
+      if (!checkForm()) {
         console.warn("[Moyasar] fallback — form failed to render");
-        setIsLoading(false);
         setError(true);
         if (observerRef.current) {
           observerRef.current.disconnect();
           observerRef.current = null;
         }
-      } else {
-        console.log("[Moyasar] fallback — form rendered, ignoring");
-        setIsLoading(false);
-        setError(false);
       }
-    }, 6000);
+      setIsLoading(false); // ✅ مهما حصل، مفيش stuck loading
+    }, RENDER_FALLBACK_MS);
   }, [
     enabled,
     invoiceId,
@@ -128,52 +190,63 @@ export function useMoyasarForm({
     description,
     callbackPath,
     containerRef,
-    cleanup,
+    clearAll,
   ]);
 
   useEffect(() => {
-    if (!enabled || !invoiceId || hasInitRun.current) return;
-    hasInitRun.current = true;
+    mountedRef.current = true;
+    let cancelled = false;
 
-    if (!document.getElementById("moyasar-css")) {
-      const link = document.createElement("link");
-      link.id = "moyasar-css";
-      link.rel = "stylesheet";
-      link.href = MOYASAR_CSS;
-      document.head.appendChild(link);
-    }
+    if (!enabled || !invoiceId) return;
 
-    // <--- 4. حماية اضافية عشان السكربت ميتضافش مرتين
-    if (
-      !window.Moyasar &&
-      !document.querySelector(`script[src="${MOYASAR_JS}"]`)
-    ) {
-      const script = document.createElement("script");
-      script.src = MOYASAR_JS;
-      script.async = true;
-      script.onload = () => {
-        console.log("[Moyasar] script loaded");
+    injectCss();
+    pollAttemptsRef.current = 0;
+
+    (async () => {
+      try {
+        await loadMoyasarScript();
+        if (cancelled || !mountedRef.current) return;
         initForm();
-      };
-      script.onerror = () => {
+      } catch {
+        if (cancelled || !mountedRef.current) return;
         console.error("[Moyasar] script failed to load");
         setError(true);
         setIsLoading(false);
-      };
-      document.body.appendChild(script);
-    } else {
-      initForm();
-    }
+      }
+    })();
 
-    return cleanup;
-  }, [enabled, invoiceId, initForm, cleanup]);
+    return () => {
+      cancelled = true;
+      clearAll();
+    };
+  }, [enabled, invoiceId, initForm, clearAll]);
 
+  // ═══ Unmount guard ═══
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+      clearAll();
+    },
+    [clearAll],
+  );
+
+  // ✅ Retry صحيح: بيعيد تحميل السكربت لو كان فاشل
   const retry = useCallback(() => {
-    hasInitRun.current = false; // <--- 5. صفّر العلم عشان يعيد
     setError(false);
     setIsLoading(true);
-    initForm();
-  }, [initForm]);
+    pollAttemptsRef.current = 0;
+    clearAll();
+    loadMoyasarScript()
+      .then(() => {
+        if (mountedRef.current) initForm();
+      })
+      .catch(() => {
+        if (mountedRef.current) {
+          setError(true);
+          setIsLoading(false);
+        }
+      });
+  }, [initForm, clearAll]);
 
   return { isLoading, error, retry };
 }

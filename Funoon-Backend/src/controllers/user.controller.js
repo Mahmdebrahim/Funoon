@@ -10,12 +10,13 @@ const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
 const OTOService = require("../services/shipping/oto.service");
 const upload = require("../middlewares/upload.middleware"); // multer middleware
+const M = require("../utils/messages");
 
 // 1. Get Current User Profile
 const getProfile = catchAsync(async (req, res, next) => {
   const user = await User.findById(req.user._id);
   if (!user) {
-    throw new NotFoundError("User profile not found");
+    throw new NotFoundError(M.user.profileNotFound);
   }
   return ApiResponse.success(
     res,
@@ -91,7 +92,7 @@ const updateProfile = catchAsync(async (req, res, next) => {
 // 3. Upload Avatar
 const uploadAvatar = catchAsync(async (req, res, next) => {
   if (!req.file) {
-    throw new BadRequestError("Please provide an image file for the avatar.");
+    throw new BadRequestError(M.user.avatarRequired);
   }
 
   const avatarUrl = await FileUploadService.uploadAvatar(
@@ -105,7 +106,7 @@ const uploadAvatar = catchAsync(async (req, res, next) => {
     { new: true },
   );
 
-  return ApiResponse.success(res, updatedUser, "Avatar uploaded successfully");
+  return ApiResponse.success(res, updatedUser, M.user.avatarUploaded);
 });
 
 // 4. Change Password  NEW
@@ -115,13 +116,13 @@ const changePassword = catchAsync(async (req, res, next) => {
   // 1. Get user with password field
   const user = await User.findById(req.user._id).select("+password");
   if (!user) {
-    throw new NotFoundError("User not found");
+    throw new NotFoundError(M.user.notFound);
   }
 
   // 2. Verify current password
   const isMatch = await user.comparePassword(currentPassword);
   if (!isMatch) {
-    throw new UnauthorizedError("Current password is incorrect");
+    throw new UnauthorizedError(M.auth.currentPasswordIncorrect);
   }
 
   // 3. Update password (pre-save hook will hash it)
@@ -149,7 +150,7 @@ const getPublicProfile = catchAsync(async (req, res, next) => {
   );
 
   if (!user) {
-    throw new NotFoundError("User not found");
+    throw new NotFoundError(M.user.notFound);
   }
 
   // Only return public info
@@ -163,14 +164,14 @@ const getPublicProfile = catchAsync(async (req, res, next) => {
     memberSince: user.createdAt,
   };
 
-  return ApiResponse.success(res, publicProfile, "Public profile retrieved");
+  return ApiResponse.success(res, publicProfile, M.user.publicProfileRetrieved);
 });
 
 // 6. Update Bank Details (for artists - withdrawal) NEW
 const updateBankDetails = catchAsync(async (req, res, next) => {
   // Only artists can update bank details
   if (req.user.role !== "artist") {
-    throw new BadRequestError("Only artists can update bank details");
+    throw new BadRequestError(M.user.onlyArtistsBankDetails);
   }
 
   const { iban, bankName, accountHolder } = req.body;
@@ -215,7 +216,7 @@ const deleteAccount = catchAsync(async (req, res, next) => {
   const user = await User.findById(req.user._id).select("+password");
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
-    throw new UnauthorizedError("Password is incorrect");
+    throw new UnauthorizedError(M.user.passwordIncorrect);
   }
 
   // Soft delete
@@ -227,7 +228,7 @@ const deleteAccount = catchAsync(async (req, res, next) => {
   const RefreshToken = require("../models/RefreshToken");
   await RefreshToken.deleteMany({ user: user._id });
 
-  return ApiResponse.success(res, null, "Account deleted successfully");
+  return ApiResponse.success(res, null, M.auth.accountDeleted);
 });
 
 // @desc    Upload cover image (Plus/Prestige only)
@@ -325,7 +326,7 @@ const updateAddress = catchAsync(async (req, res, next) => {
   // ✅ نجيب الـ user كامل من الـ database
   const user = await User.findById(req.user._id);
   if (!user) {
-    throw new NotFoundError("User not found");
+    throw new NotFoundError(M.user.notFound);
   }
 
   // ✅ نبني الـ address object (لو مش موجود، نبدأ بـ object فاضي)
@@ -370,7 +371,7 @@ const getAddress = catchAsync(async (req, res, next) => {
     );
   }
 
-  return ApiResponse.success(res, user.address, "Address retrieved");
+  return ApiResponse.success(res, user.address, M.user.addressRetrieved);
 });
 
 // @desc    Lookup & save address from OTO short address code
@@ -381,7 +382,7 @@ const lookupAddress = catchAsync(async (req, res, next) => {
 
   // ─── Validation ───
   if (!shortAddressCode) {
-    throw new BadRequestError("shortAddressCode is required");
+    throw new BadRequestError(M.shipping.shortAddressRequired);
   }
 
   const cleanedCode = shortAddressCode.trim().toUpperCase();
@@ -402,12 +403,12 @@ const lookupAddress = catchAsync(async (req, res, next) => {
         error.otoErrorMessage || "Address not found. Please check the code and try again.",
       );
     }
-    throw new Error("Address lookup service unavailable. Please try again later.");
+    throw new Error(M.shipping.addressLookupUnavailable);
   }
 
   const otoData = otoResponse?.data;
   if (!otoData) {
-    throw new BadRequestError("Address not found. Please check the code and try again.");
+    throw new BadRequestError(M.shipping.addressNotFound);
   }
 
   // ─── Mapping: OTO → User Address ───
@@ -427,7 +428,7 @@ const lookupAddress = catchAsync(async (req, res, next) => {
   // ─── Save to User ───
   const user = await User.findById(req.user._id);
   if (!user) {
-    throw new NotFoundError("User not found");
+    throw new NotFoundError(M.user.notFound);
   }
 
   user.address = {

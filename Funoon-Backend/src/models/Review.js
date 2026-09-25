@@ -1,24 +1,25 @@
 const mongoose = require("mongoose");
 const User = require("./User");
+const M = require("../utils/messages");
 
 const reviewSchema = new mongoose.Schema(
   {
     reviewer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Reviewer is required"],
+      required: [true, M.validation.reviewerRequired],
       index: true,
     },
     reviewedArtist: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Reviewed artist is required"],
+      required: [true, M.validation.reviewedArtistRequired],
       index: true,
     },
     order: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Order",
-      required: [true, "Order is required"],
+      required: [true, M.validation.orderRequired],
       unique: true,
     },
     artwork: {
@@ -28,20 +29,20 @@ const reviewSchema = new mongoose.Schema(
     },
     rating: {
       type: Number,
-      required: [true, "Rating is required"],
-      min: [1, "Rating must be at least 1"],
-      max: [5, "Rating cannot be more than 5"],
+      required: [true, M.validation.ratingRequired],
+      min: [1, M.validation.ratingMin],
+      max: [5, M.validation.ratingMax],
     },
     comment: {
       type: String,
       trim: true,
-      maxlength: [500, "Comment cannot exceed 500 characters"],
+      maxlength: [500, M.validation.commentMaxChars],
       validate: {
         validator: function (v) {
           if (!v || v.trim().length === 0) return true;
           return v.trim().length >= 3;
         },
-        message: "Comment must be at least 3 characters if provided",
+        message: M.validation.commentMinChars,
       },
     },
     isVerifiedPurchase: {

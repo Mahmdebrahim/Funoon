@@ -8,7 +8,11 @@ import toast from "react-hot-toast";
 import Button from "../../../components/Ui/Button";
 import { ROUTES } from "../../../config/routes";
 import { useAuthStore } from "../../auth/stores/authStore";
-import { useAddress, useUpdateAddress, useLookupAddress } from "../hooks/useProfile";
+import {
+  useAddress,
+  useUpdateAddress,
+  useLookupAddress,
+} from "../hooks/useProfile";
 
 // ═══════════════════════════════════════════════════
 // Validation
@@ -44,13 +48,15 @@ function Field({ label, error, children }) {
         {label}
       </label>
       {children}
-      {error && <p className="text-xs text-[var(--color-error)] mt-1.5">{error}</p>}
+      {error && (
+        <p className="text-xs text-[var(--color-error)] mt-1.5">{error}</p>
+      )}
     </div>
   );
 }
 
 // ═══════════════════════════════════════════════════
-// Label + Tooltip (اللمبة) — نفس pattern الـ bank account
+// Label + Tooltip
 // ═══════════════════════════════════════════════════
 function FieldLabel({ children, hint }) {
   return (
@@ -151,17 +157,15 @@ export default function AddressPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
-      </div>
-    );
+    return <AddressSkeleton />;
   }
 
   return (
-    <section className="bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)] p-6 lg:p-8">
+    <section className="bg-[var(--color-surface-container-lowest)] rounded-lg p-6 lg:p-8">
       <div className="mb-6 pb-4 border-b border-[var(--color-outline-variant)]">
-        <h2 className="text-xl font-display text-[var(--color-on-surface)]">عنوان الشحن</h2>
+        <h2 className="text-xl font-display text-[var(--color-on-surface)]">
+          عنوان الشحن
+        </h2>
         <p className="text-sm text-[var(--color-on-surface-variant)] mt-1 font-body">
           {user?.role === "artist"
             ? "عنوانك للتواصل والشحن عند الحاجة"
@@ -171,7 +175,8 @@ export default function AddressPage() {
 
       {!address && !isLoading && (
         <p className="text-sm text-[var(--color-on-surface-variant)] mb-6 bg-[var(--color-surface-container-low)] p-4">
-          لم تضف عنواناً بعد. أدخل رمز العنوان المختصر لتعبئة البيانات تلقائياً، أو املأ النموذج يدوياً.
+          لم تضف عنواناً بعد. أدخل رمز العنوان المختصر لتعبئة البيانات تلقائياً،
+          أو املأ النموذج يدوياً.
         </p>
       )}
 
@@ -234,7 +239,7 @@ export default function AddressPage() {
         {/* ═══ Divider ═══ */}
         <div className="flex items-center gap-3 text-xs text-[var(--color-on-surface-variant)] font-body">
           <span className="flex-1 h-px bg-[var(--color-outline-variant)]/40" />
-          <span>   أو أدخل العنوان يدوياً صحيحا</span>
+          <span> أو أدخل العنوان يدوياً صحيحا</span>
           <span className="flex-1 h-px bg-[var(--color-outline-variant)]/40" />
         </div>
 
@@ -252,27 +257,60 @@ export default function AddressPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <Field label="المدينة" error={errors.city?.message}>
-              <input type="text" {...register("city")} className={inputClass} disabled={updateAddress.isPending} />
+              <input
+                type="text"
+                {...register("city")}
+                className={inputClass}
+                disabled={updateAddress.isPending}
+              />
             </Field>
 
             <Field label="الحي" error={errors.district?.message}>
-              <input type="text" {...register("district")} className={inputClass} disabled={updateAddress.isPending} />
+              <input
+                type="text"
+                {...register("district")}
+                className={inputClass}
+                disabled={updateAddress.isPending}
+              />
             </Field>
 
             <Field label="الشارع" error={errors.street?.message}>
-              <input type="text" {...register("street")} className={inputClass} disabled={updateAddress.isPending} />
+              <input
+                type="text"
+                {...register("street")}
+                className={inputClass}
+                disabled={updateAddress.isPending}
+              />
             </Field>
 
             <Field label="رقم المبنى" error={errors.buildingNo?.message}>
-              <input type="text" {...register("buildingNo")} className={inputClass} disabled={updateAddress.isPending} />
+              <input
+                type="text"
+                {...register("buildingNo")}
+                className={inputClass}
+                disabled={updateAddress.isPending}
+              />
             </Field>
 
             <Field label="الرمز البريدي" error={errors.zipCode?.message}>
-              <input type="text" {...register("zipCode")} className={inputClass} disabled={updateAddress.isPending} />
+              <input
+                type="text"
+                {...register("zipCode")}
+                className={inputClass}
+                disabled={updateAddress.isPending}
+              />
             </Field>
 
-            <Field label="رقم الوحدة / الإضافي" error={errors.secondaryAddressNumber?.message}>
-              <input type="text" {...register("secondaryAddressNumber")} className={inputClass} disabled={updateAddress.isPending} />
+            <Field
+              label="رقم الوحدة / الإضافي"
+              error={errors.secondaryAddressNumber?.message}
+            >
+              <input
+                type="text"
+                {...register("secondaryAddressNumber")}
+                className={inputClass}
+                disabled={updateAddress.isPending}
+              />
             </Field>
           </div>
         </div>
@@ -288,7 +326,7 @@ export default function AddressPage() {
             variant="primary"
             size="md"
             isLoading={updateAddress.isPending}
-            disabled={!isDirty && !!address || updateAddress.isPending}
+            disabled={(!isDirty && !!address) || updateAddress.isPending}
           >
             حفظ العنوان
           </Button>
@@ -296,4 +334,59 @@ export default function AddressPage() {
       </form>
     </section>
   );
+
+  // ═══════════════════════════════════════════════════
+  // Address Skeleton
+  // ═══════════════════════════════════════════════════
+  function AddressSkeleton() {
+    return (
+      <section className="bg-[var(--color-surface-container-lowest)] rounded-lg p-6 lg:p-8 animate-pulse">
+        {/* Header */}
+        <div className="mb-6 pb-4 border-b border-[var(--color-outline-variant)]">
+          <div className="h-6 w-28 bg-[var(--color-surface-container)] rounded mb-2" />
+          <div className="h-4 w-72 bg-[var(--color-surface-container)] rounded" />
+        </div>
+
+        {/* Alert placeholder */}
+        <div className="p-4 bg-[var(--color-surface-container-low)] mb-6">
+          <div className="h-4 w-full bg-[var(--color-surface-container)] rounded" />
+        </div>
+
+        {/* Form */}
+        <div className="space-y-6">
+          {/* Short Address Code + Verify Button */}
+          <div className="space-y-2">
+            <div className="h-3 w-36 bg-[var(--color-surface-container)] rounded" />
+            <div className="flex gap-2">
+              <div className="h-12 flex-1 bg-[var(--color-surface-container)] rounded" />
+              <div className="h-12 w-24 bg-[var(--color-surface-container)] rounded" />
+            </div>
+            <div className="h-3 w-32 bg-[var(--color-surface-container)] rounded pt-0.5" />
+          </div>
+
+          {/* Divider */}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-[var(--color-surface-container)]" />
+            <div className="h-3 w-44 bg-[var(--color-surface-container)] rounded" />
+            <div className="flex-1 h-px bg-[var(--color-surface-container)]" />
+          </div>
+
+          {/* 6 Fields Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="space-y-2">
+                <div className="h-3 w-20 bg-[var(--color-surface-container)] rounded" />
+                <div className="h-12 w-full bg-[var(--color-surface-container)] rounded" />
+              </div>
+            ))}
+          </div>
+
+          {/* Submit button */}
+          <div className="pt-2">
+            <div className="h-11 w-36 bg-[var(--color-surface-container)] rounded" />
+          </div>
+        </div>
+      </section>
+    );
+  }
 }

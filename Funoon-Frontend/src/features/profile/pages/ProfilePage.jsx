@@ -2,7 +2,17 @@ import { useRef, useState, useEffect } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Camera, User, Eye, EyeOff, Image as ImageIcon, Globe, Trash2, CheckCircle2, Sparkles } from "lucide-react";
+import {
+  Camera,
+  User,
+  Eye,
+  EyeOff,
+  Image as ImageIcon,
+  Globe,
+  Trash2,
+  CheckCircle2,
+  Sparkles,
+} from "lucide-react";
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 import ar from "react-phone-number-input/locale/ar";
@@ -33,17 +43,15 @@ const socialLinksSchema = z.object({
   twitter: z.string().optional(),
   facebook: z.string().optional(),
   snapchat: z.string().optional(),
-  website: z
-    .string()
-    .url("الرابط غير صحيح")
-    .optional()
-    .or(z.literal("")),
+  website: z.string().url("الرابط غير صحيح").optional().or(z.literal("")),
 });
 
 const passwordSchema = z
   .object({
     currentPassword: z.string().min(1, "كلمة المرور الحالية مطلوبة"),
-    newPassword: z.string().min(8, "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل"),
+    newPassword: z
+      .string()
+      .min(8, "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل"),
     confirmPassword: z.string().min(8, "يرجى تأكيد كلمة المرور"),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
@@ -57,15 +65,19 @@ const passwordSchema = z
 
 const deleteSchema = z.object({
   password: z.string().min(1, "كلمة المرور مطلوبة للتأكيد"),
-  confirmDelete: z.boolean().refine((v) => v === true, "يجب الموافقة على حذف الحساب"),
+  confirmDelete: z
+    .boolean()
+    .refine((v) => v === true, "يجب الموافقة على حذف الحساب"),
 });
 
 function SectionCard({ title, description, children, badge }) {
   return (
-    <section className="bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)] p-6 lg:p-8">
+    <section className="bg-[var(--color-surface-container-lowest)] rounded-lg  p-6 lg:p-8">
       <div className="mb-6 pb-4 border-b border-[var(--color-outline-variant)]">
         <div className="flex items-center gap-2 mb-1">
-          <h2 className="text-xl font-display text-[var(--color-on-surface)]">{title}</h2>
+          <h2 className="text-xl font-display text-[var(--color-on-surface)]">
+            {title}
+          </h2>
           {badge && (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 bg-[var(--color-primary)]/10 text-[var(--color-primary)] border border-[var(--color-primary)]/20 rounded-full">
               <Sparkles className="w-2.5 h-2.5" />
@@ -104,10 +116,17 @@ function AvatarSection({ profile }) {
       <div className="relative group">
         <div className="w-24 h-24 bg-[var(--color-surface-container-high)] rounded-full overflow-hidden">
           {avatarUrl ? (
-            <img src={avatarUrl} alt={profile?.name} className="w-full h-full object-cover" />
+            <img
+              src={avatarUrl}
+              alt={profile?.name}
+              className="w-full h-full object-cover"
+            />
           ) : (
             <div className="w-full h-full flex items-center justify-center">
-              <User className="w-10 h-10 text-[var(--color-on-surface-variant)]" strokeWidth={1.5} />
+              <User
+                className="w-10 h-10 text-[var(--color-on-surface-variant)]"
+                strokeWidth={1.5}
+              />
             </div>
           )}
         </div>
@@ -121,7 +140,9 @@ function AvatarSection({ profile }) {
         </button>
       </div>
       <div>
-        <p className="text-sm font-medium text-[var(--color-on-surface)]">الصورة الشخصية</p>
+        <p className="text-sm font-medium text-[var(--color-on-surface)]">
+          الصورة الشخصية
+        </p>
         <p className="text-xs text-[var(--color-on-surface-variant)] mt-1 mb-3">
           JPG أو PNG، بحد أقصى 10 ميجابايت
         </p>
@@ -152,7 +173,9 @@ function CoverImageSection({ profile }) {
   const uploadCover = useUploadCoverImage();
   const deleteCover = useDeleteCoverImage();
   const coverUrl = getMediaUrl(profile?.coverImage);
-  const hasPremium = profile?.subscription?.plan === "opal_plus" || profile?.subscription?.plan === "opal_prestige";
+  const hasPremium =
+    profile?.subscription?.plan === "opal_plus" ||
+    profile?.subscription?.plan === "opal_prestige";
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -169,10 +192,17 @@ function CoverImageSection({ profile }) {
     <div className="space-y-4">
       <div className="relative group aspect-[16/6] bg-[var(--color-surface-container-high)] overflow-hidden border border-[var(--color-outline-variant)]/40">
         {coverUrl ? (
-          <img src={coverUrl} alt="Cover" className="w-full h-full object-cover" />
+          <img
+            src={coverUrl}
+            alt="Cover"
+            className="w-full h-full object-cover"
+          />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <ImageIcon className="w-12 h-12 text-[var(--color-on-surface-variant)]/40" strokeWidth={1} />
+            <ImageIcon
+              className="w-12 h-12 text-[var(--color-on-surface-variant)]/40"
+              strokeWidth={1}
+            />
           </div>
         )}
         <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-premium flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
@@ -220,9 +250,16 @@ function CoverImageSection({ profile }) {
 // ═══ Social Links (Plus/Prestige) ═══
 function SocialLinksForm({ profile }) {
   const updateProfile = useUpdateProfile();
-  const hasPremium = profile?.subscription?.plan === "opal_plus" || profile?.subscription?.plan === "opal_prestige";
+  const hasPremium =
+    profile?.subscription?.plan === "opal_plus" ||
+    profile?.subscription?.plan === "opal_prestige";
 
-  const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm({
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isDirty },
+  } = useForm({
     resolver: zodResolver(socialLinksSchema),
     defaultValues: {
       instagram: profile?.socialLinks?.instagram || "",
@@ -269,12 +306,14 @@ function SocialLinksForm({ profile }) {
         <input
           type="text"
           {...register("instagram")}
-          placeholder="username"
+          placeholder="رابط بروفايل الخاص بك على انستجرام"
           disabled={updateProfile.isPending}
           className="w-full py-3 px-3 bg-transparent border-b border-[var(--color-outline)]/30 focus:border-[var(--color-primary)] focus:outline-none transition-premium text-sm font-body"
         />
         {errors.instagram && (
-          <p className="text-xs text-[var(--color-error)] mt-1">{errors.instagram.message}</p>
+          <p className="text-xs text-[var(--color-error)] mt-1">
+            {errors.instagram.message}
+          </p>
         )}
       </div>
 
@@ -285,12 +324,14 @@ function SocialLinksForm({ profile }) {
         <input
           type="text"
           {...register("facebook")}
-          placeholder="username"
+          placeholder="رابط بروفايل الخاص بك على فيسبوك"
           disabled={updateProfile.isPending}
           className="w-full py-3 px-3 bg-transparent border-b border-[var(--color-outline)]/30 focus:border-[var(--color-primary)] focus:outline-none transition-premium text-sm font-body"
         />
         {errors.facebook && (
-          <p className="text-xs text-[var(--color-error)] mt-1">{errors.instagram.message}</p>
+          <p className="text-xs text-[var(--color-error)] mt-1">
+            {errors.instagram.message}
+          </p>
         )}
       </div>
 
@@ -301,47 +342,52 @@ function SocialLinksForm({ profile }) {
         <input
           type="text"
           {...register("snapchat")}
-          placeholder="username"
+          placeholder="رابط بروفايل الخاص بك على سناب شات"
           disabled={updateProfile.isPending}
           className="w-full py-3 px-3 bg-transparent border-b border-[var(--color-outline)]/30 focus:border-[var(--color-primary)] focus:outline-none transition-premium text-sm font-body"
         />
         {errors.snapchat && (
-          <p className="text-xs text-[var(--color-error)] mt-1">{errors.instagram.message}</p>
+          <p className="text-xs text-[var(--color-error)] mt-1">
+            {errors.instagram.message}
+          </p>
         )}
       </div>
 
       <div className="space-y-1">
         <label className="block text-xs uppercase tracking-wider font-semibold text-[var(--color-primary)] flex items-center gap-2">
           {/* <Twitter className="w-3.5 h-3.5" /> */}
-          Facebook
+          TWITTER
         </label>
         <input
           type="text"
           {...register("twitter")}
-          placeholder="@username"
+          placeholder="رابط بروفايل الخاص بك على تويتر"
           disabled={updateProfile.isPending}
           className="w-full py-3 px-3 bg-transparent border-b border-[var(--color-outline)]/30 focus:border-[var(--color-primary)] focus:outline-none transition-premium text-sm font-body"
         />
         {errors.twitter && (
-          <p className="text-xs text-[var(--color-error)] mt-1">{errors.twitter.message}</p>
+          <p className="text-xs text-[var(--color-error)] mt-1">
+            {errors.twitter.message}
+          </p>
         )}
       </div>
 
       <div className="space-y-1">
         <label className="block text-xs uppercase tracking-wider font-semibold text-[var(--color-primary)] flex items-center gap-2">
-          <Globe className="w-3.5 h-3.5" />
-          الموقع الإلكتروني
+          {/* <Globe className="w-3.5 h-3.5" /> */}
+          YOUR WEBSITE
         </label>
         <input
           type="url"
           {...register("website")}
-          placeholder="https://yourwebsite.com"
+          placeholder="رابط الموقع الخاص بك    "
           disabled={updateProfile.isPending}
           className="w-full py-3 px-3 bg-transparent border-b border-[var(--color-outline)]/30 focus:border-[var(--color-primary)] focus:outline-none transition-premium text-sm font-body"
-          dir="ltr"
         />
         {errors.website && (
-          <p className="text-xs text-[var(--color-error)] mt-1">{errors.website.message}</p>
+          <p className="text-xs text-[var(--color-error)] mt-1">
+            {errors.website.message}
+          </p>
         )}
       </div>
 
@@ -365,7 +411,13 @@ function ProfileForm({ profile }) {
   const updateProfile = useUpdateProfile();
   const isArtist = profile?.role === "artist";
 
-  const { register, handleSubmit, control, reset, formState: { errors, isDirty } } = useForm({
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    formState: { errors, isDirty },
+  } = useForm({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       name: profile?.name || "",
@@ -408,7 +460,9 @@ function ProfileForm({ profile }) {
           disabled={updateProfile.isPending}
         />
         {errors.name && (
-          <p className="text-xs text-[var(--color-error)] mt-1.5">{errors.name.message}</p>
+          <p className="text-xs text-[var(--color-error)] mt-1.5">
+            {errors.name.message}
+          </p>
         )}
       </div>
 
@@ -452,7 +506,9 @@ function ProfileForm({ profile }) {
           )}
         />
         {errors.phone && (
-          <p className="text-xs text-[var(--color-error)] mt-1.5">{errors.phone.message}</p>
+          <p className="text-xs text-[var(--color-error)] mt-1.5">
+            {errors.phone.message}
+          </p>
         )}
       </div>
 
@@ -470,13 +526,21 @@ function ProfileForm({ profile }) {
             disabled={updateProfile.isPending}
           />
           {errors.bio && (
-            <p className="text-xs text-[var(--color-error)] mt-1.5">{errors.bio.message}</p>
+            <p className="text-xs text-[var(--color-error)] mt-1.5">
+              {errors.bio.message}
+            </p>
           )}
         </div>
       )}
 
       <div className="pt-2">
-        <Button type="submit" variant="primary" size="md" isLoading={updateProfile.isPending} disabled={!isDirty}>
+        <Button
+          type="submit"
+          variant="primary"
+          size="md"
+          isLoading={updateProfile.isPending}
+          disabled={!isDirty || updateProfile.isPending }
+        >
           حفظ التغييرات
         </Button>
       </div>
@@ -491,7 +555,12 @@ function ChangePasswordForm() {
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm({
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm({
     resolver: zodResolver(passwordSchema),
   });
 
@@ -508,9 +577,24 @@ function ChangePasswordForm() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
       {[
-        { name: "currentPassword", label: "كلمة المرور الحالية", show: showCurrent, setShow: setShowCurrent },
-        { name: "newPassword", label: "كلمة المرور الجديدة", show: showNew, setShow: setShowNew },
-        { name: "confirmPassword", label: "تأكيد كلمة المرور", show: showConfirm, setShow: setShowConfirm },
+        {
+          name: "currentPassword",
+          label: "كلمة المرور الحالية",
+          show: showCurrent,
+          setShow: setShowCurrent,
+        },
+        {
+          name: "newPassword",
+          label: "كلمة المرور الجديدة",
+          show: showNew,
+          setShow: setShowNew,
+        },
+        {
+          name: "confirmPassword",
+          label: "تأكيد كلمة المرور",
+          show: showConfirm,
+          setShow: setShowConfirm,
+        },
       ].map(({ name, label, show, setShow }) => (
         <div key={name} className="space-y-1">
           <label className="block text-xs uppercase tracking-wider font-semibold text-[var(--color-primary)]">
@@ -528,15 +612,27 @@ function ChangePasswordForm() {
               onClick={() => setShow(!show)}
               className="absolute left-0 top-1/2 -translate-y-1/2 text-[var(--color-on-surface-variant)]/50 hover:text-[var(--color-primary)] p-1"
             >
-              {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {show ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
             </button>
           </div>
           {errors[name] && (
-            <p className="text-xs text-[var(--color-error)] mt-1.5">{errors[name].message}</p>
+            <p className="text-xs text-[var(--color-error)] mt-1.5">
+              {errors[name].message}
+            </p>
           )}
         </div>
       ))}
-      <Button type="submit" variant="secondary" size="md" isLoading={changePassword.isPending}>
+      <Button
+        type="submit"
+        variant="secondary"
+        size="md"
+        isLoading={changePassword.isPending}
+        disabled={changePassword.isPending}
+      >
         تغيير كلمة المرور
       </Button>
     </form>
@@ -548,7 +644,11 @@ function DeleteAccountForm() {
   const deleteAccount = useDeleteAccount();
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({
     resolver: zodResolver(deleteSchema),
     defaultValues: { confirmDelete: false },
   });
@@ -561,7 +661,12 @@ function DeleteAccountForm() {
         <p className="text-sm text-[var(--color-on-surface-variant)] mb-4">
           حذف حسابك نهائياً. لن تتمكن من استعادته بعد ذلك.
         </p>
-        <Button type="button" variant="danger" size="sm" onClick={() => setShowConfirm(true)}>
+        <Button
+          type="button"
+          variant="danger"
+          size="sm"
+          onClick={() => setShowConfirm(true)}
+        >
           حذف الحساب
         </Button>
       </div>
@@ -580,19 +685,40 @@ function DeleteAccountForm() {
         disabled={deleteAccount.isPending}
       />
       {errors.password && (
-        <p className="text-xs text-[var(--color-error)]">{errors.password.message}</p>
+        <p className="text-xs text-[var(--color-error)]">
+          {errors.password.message}
+        </p>
       )}
       <div className="flex items-start gap-2.5">
-        <input type="checkbox" id="confirmDelete" {...register("confirmDelete")} className="mt-1 accent-[var(--color-error)] w-4 h-4" />
-        <label htmlFor="confirmDelete" className="text-xs text-[var(--color-on-surface-variant)]">
+        <input
+          type="checkbox"
+          id="confirmDelete"
+          {...register("confirmDelete")}
+          className="mt-1 accent-[var(--color-error)] w-4 h-4"
+        />
+        <label
+          htmlFor="confirmDelete"
+          className="text-xs text-[var(--color-on-surface-variant)]"
+        >
           أؤكد رغبتي في حذف حسابي نهائياً
         </label>
       </div>
       <div className="flex gap-3">
-        <Button type="submit" variant="danger" size="sm" isLoading={deleteAccount.isPending}>
+        <Button
+          type="submit"
+          variant="danger"
+          size="sm"
+          isLoading={deleteAccount.isPending}
+        >
           تأكيد الحذف
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => setShowConfirm(false)} disabled={deleteAccount.isPending}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setShowConfirm(false)}
+          disabled={deleteAccount.isPending}
+        >
           إلغاء
         </Button>
       </div>
@@ -603,14 +729,19 @@ function DeleteAccountForm() {
 // ═══ Main Page ═══
 export default function ProfilePage() {
   const { data: profile, isLoading } = useProfile();
-  if (isLoading) return null;
+  if (isLoading) return <ProfileLayoutSkeleton />;
 
   const isArtist = profile?.role === "artist";
-  const hasPremium = profile?.subscription?.plan === "opal_plus" || profile?.subscription?.plan === "opal_prestige";
+  const hasPremium =
+    profile?.subscription?.plan === "opal_plus" ||
+    profile?.subscription?.plan === "opal_prestige";
 
   return (
     <div className="space-y-8">
-      <SectionCard title="البيانات الشخصية" description="حدّث معلوماتك الأساسية وصورتك الشخصية">
+      <SectionCard
+        title="البيانات الشخصية"
+        description="حدّث معلوماتك الأساسية وصورتك الشخصية"
+      >
         <ProfileForm profile={profile} />
       </SectionCard>
 
@@ -618,7 +749,6 @@ export default function ProfilePage() {
         <SectionCard
           title="صورة الغلاف"
           description="اجعل بروفايلك مميزاً بصورة غلاف احترافية"
-          badge="Plus / Prestige"
         >
           <CoverImageSection profile={profile} />
         </SectionCard>
@@ -628,19 +758,54 @@ export default function ProfilePage() {
         <SectionCard
           title="الروابط الاجتماعية"
           description="أضف روابط حساباتك الاجتماعية لتواصل أكبر مع جمهورك"
-          badge="Plus / Prestige"
         >
           <SocialLinksForm profile={profile} />
         </SectionCard>
       )}
 
-      <SectionCard title="كلمة المرور" description="غيّر كلمة المرور لحماية حسابك">
+      <SectionCard
+        title="كلمة المرور"
+        description="غيّر كلمة المرور لحماية حسابك"
+      >
         <ChangePasswordForm />
       </SectionCard>
 
       <SectionCard title="حذف الحساب">
         <DeleteAccountForm />
       </SectionCard>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// Profile Layout Skeleton
+// ═══════════════════════════════════════════════════
+function ProfileLayoutSkeleton() {
+  return (
+    <div className="bg-[var(--color-surface)] animate-pulse">
+      <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
+        {/* Content Skeleton */}
+        <main className="flex-1 min-w-0">
+          <div className="bg-[var(--color-surface-container-lowest)] rounded-lg p-8 space-y-6">
+            <div className="h-6 w-48 bg-[var(--color-surface-container)] rounded" />
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="h-3 w-24 bg-[var(--color-surface-container)] rounded" />
+                <div className="h-11 w-full bg-[var(--color-surface-container)] rounded" />
+              </div>
+              <div className="space-y-2">
+                <div className="h-3 w-24 bg-[var(--color-surface-container)] rounded" />
+                <div className="h-11 w-full bg-[var(--color-surface-container)] rounded" />
+              </div>
+              <div className="space-y-2">
+                <div className="h-3 w-24 bg-[var(--color-surface-container)] rounded" />
+                <div className="h-11 w-full bg-[var(--color-surface-container)] rounded" />
+              </div>
+              <div className="h-11 w-32 bg-[var(--color-surface-container)] rounded mt-6" />
+            </div>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

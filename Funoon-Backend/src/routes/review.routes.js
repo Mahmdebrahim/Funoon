@@ -16,9 +16,9 @@ router.get("/recent", getRecentReviews);
 router.get("/artist/:artistId", optionalAuth, getArtistReviews);
 
 // Protected (Buyer)
-router.post("/", protect, restrictTo("buyer"), createReview);
-router.get("/my", protect, restrictTo("buyer"), getMyReviews);
-router.put("/:id", protect, restrictTo("buyer"), updateReview);
+router.post("/", protect, createReview);
+router.get("/my", protect,  getMyReviews);
+router.put("/:id", protect, updateReview);
 
 // Protected (Admin)
 router.patch("/:id/hide", protect, restrictTo("admin"), hideReview);

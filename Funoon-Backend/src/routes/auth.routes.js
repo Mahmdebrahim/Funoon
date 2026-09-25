@@ -16,58 +16,57 @@ const {
 } = require("../validators/auth.validator");
 
 // ─── Rate Limiters ──────────────────────────────────────────────────────────
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: true,
+  message: { message: "تجاوزت عدد المحاولات — حاول بعد 15 دقيقة" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const resendOtpLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour
-  max: 10, // 10 resend attempts per IP per hour
-  message: { success: false, message: "تم تجاوز الحد المسموح — حاول لاحقاً" },
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: { message: "تم تجاوز الحد المسموح — حاول لاحقاً" },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
 const verifyOtpLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20, // anti-brute force
-  message: { success: false, message: "تجاوزت عدد المحاولات — حاول بعد قليل" },
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { message: "تجاوزت عدد المحاولات — حاول بعد قليل" },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
-// ─── Public Routes ──────────────────────────────────────────────────────────
-router.post("/register", registerValidator, validate, authController.register);
-router.post("/login", loginValidator, validate, authController.login);
-router.post("/refresh-token", authController.refreshToken);
-router.post(
-  "/forgot-password",
-  forgotPasswordValidator,
-  validate,
-  authController.forgotPassword,
-);
-router.post(
-  "/reset-password",
-  resetPasswordValidator,
-  validate,
-  authController.resetPassword,
-);
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,  // 30 refresh / 15 min
+  skipSuccessfulRequests: true,
+  message: { message: "Too many refresh attempts" },
+});
 
-// ─── Email Verification Routes (Public — لا تحتاج protect) ─────────────────
-router.post(
-  "/verify-email",
-  verifyOtpLimiter,
-  verifyEmailValidator,
-  validate,
-  authController.verifyEmail,
-);
-router.post(
-  "/resend-otp",
-  resendOtpLimiter,
-  resendOtpValidator,
-  validate,
-  authController.resendVerificationOTP,
-);
+
+
+// ─── Public Routes (الحساسة — عليها authLimiter) ────────────────────────────
+router.post("/register", authLimiter, registerValidator, validate, authController.register);
+router.post("/login", authLimiter, loginValidator, validate, authController.login);
+router.post("/forgot-password", authLimiter, forgotPasswordValidator, validate, authController.forgotPassword);
+router.post("/reset-password", authLimiter, resetPasswordValidator, validate, authController.resetPassword);
+
+// ─── Public Routes (مش حساسة — بدون authLimiter) ────────────────────────────
+// router.post("/refresh-token", authController.refreshToken);
+router.post("/refresh-token", refreshLimiter, authController.refreshToken);
+
+// ─── Email Verification ─────────────────────────────────────────────────────
+router.post("/verify-email", verifyOtpLimiter, verifyEmailValidator, validate, authController.verifyEmail);
+router.post("/resend-otp", resendOtpLimiter, resendOtpValidator, validate, authController.resendVerificationOTP);
 router.get("/verify-status/:userId", authController.checkVerificationStatus);
 
-// ─── Protected Routes ───────────────────────────────────────────────────────
-router.post("/logout", protect, authController.logout);
+// ─── Protected Routes (بدون authLimiter — محمية بالـ token أصلاً) ────────────
+router.post("/logout", authController.logout);
 router.get("/me", protect, authController.getMe);
 
 module.exports = router;

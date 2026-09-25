@@ -1,40 +1,41 @@
 const { body } = require("express-validator");
+const M = require("../utils/messages");
 
 const updateProfileValidator = [
   body("name")
     .optional()
     .trim()
     .notEmpty()
-    .withMessage("Name cannot be empty")
+    .withMessage(M.validation.nameNotEmpty)
     .isLength({ max: 50 })
-    .withMessage("Name cannot exceed 50 characters"),
+    .withMessage(M.validation.nameTooLong(50)),
 
   body("phone")
     .optional({ checkFalsy: true })
     .trim()
     .matches(/^[0-9+\s-]{7,15}$/)
-    .withMessage("Please enter a valid phone number"),
+    .withMessage(M.validation.phoneInvalid),
 
   body("bio")
     .optional()
     .trim()
     .isLength({ max: 500 })
-    .withMessage("Bio cannot exceed 500 characters"),
+    .withMessage(M.validation.bioTooLong(500)),
 ];
 
 const changePasswordValidator = [
   body("currentPassword")
     .notEmpty()
-    .withMessage("Current password is required"),
+    .withMessage(M.validation.passwordRequired),
 
   body("newPassword")
     .notEmpty()
-    .withMessage("New password is required")
+    .withMessage(M.validation.passwordRequired)
     .isLength({ min: 8 })
-    .withMessage("Password must be at least 8 characters long")
+    .withMessage(M.validation.passwordMinLength(8))
     .custom((value, { req }) => {
       if (value === req.body.currentPassword) {
-        throw new Error("New password must be different from current password");
+        throw new Error(M.validation.passwordMustBeDifferent);
       }
       return true;
     }),
@@ -43,15 +44,18 @@ const changePasswordValidator = [
 const updateBankDetailsValidator = [
   body("iban")
     .notEmpty()
-    .withMessage("IBAN is required")
+    .withMessage(M.validation.ibanRequired)
     .matches(/^SA\d{22}$/)
-    .withMessage("Invalid Saudi IBAN format. Must be SA + 22 digits"),
+    .withMessage(M.validation.ibanInvalid),
 
-  body("bankName").notEmpty().withMessage("Bank name is required").trim(),
+  body("bankName")
+    .notEmpty()
+    .withMessage(M.validation.bankNameRequired)
+    .trim(),
 
   body("accountHolder")
     .notEmpty()
-    .withMessage("Account holder name is required")
+    .withMessage(M.validation.accountHolderRequired)
     .trim(),
 ];
 

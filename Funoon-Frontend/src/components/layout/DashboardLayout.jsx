@@ -3,11 +3,26 @@ import { Outlet, Link, NavLink, Navigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../features/auth/stores/authStore";
 import { ROUTES } from "../../config/routes";
 import {
-  Palette, LayoutDashboard, Image, ShoppingBag,
-  Wallet, Sparkles, User, LogOut, Menu, X, ArrowLeft,
-  PanelRightClose, PanelRightOpen, BarChart3, Users, ScrollText
+  Palette,
+  LayoutDashboard,
+  Image,
+  ShoppingBag,
+  Wallet,
+  Sparkles,
+  User,
+  LogOut,
+  Menu,
+  X,
+  ArrowLeft,
+  PanelRightClose,
+  PanelRightOpen,
+  BarChart3,
+  Users,
+  ScrollText,
+  HeadphonesIcon,
+  Settings
 } from "lucide-react";
-import { getMediaUrl } from '../../utils/media'
+import { getMediaUrl } from "../../utils/media";
 import logo2 from "../../assets/logo2.png";
 
 export default function DashboardLayout() {
@@ -40,12 +55,22 @@ export default function DashboardLayout() {
   }
 
   const artistLinks = [
-    { to: ROUTES.ARTIST_DASHBOARD, label: "نظرة عامة", icon: LayoutDashboard, end: true },
+    {
+      to: ROUTES.ARTIST_DASHBOARD,
+      label: "نظرة عامة",
+      icon: LayoutDashboard,
+      end: true,
+    },
     { to: ROUTES.MY_ARTWORKS, label: "لوحاتي", icon: Image },
     { to: ROUTES.ARTIST_ORDERS, label: "الطلبات الواردة", icon: ShoppingBag },
     { to: ROUTES.WALLET, label: "المحفظة والسحب", icon: Wallet },
     { to: ROUTES.SUBSCRIPTION, label: "اشتراكي", icon: Sparkles },
-    { to: ROUTES.ARTIST_ANALYTICS, label: "الإحصائيات التفصيلية", icon: BarChart3 },
+    {
+      to: ROUTES.ARTIST_ANALYTICS,
+      label: "الإحصائيات التفصيلية",
+      icon: BarChart3,
+    },
+    { to: ROUTES.SETTINGS, label: "الإعدادات", icon: Settings },
   ];
 
   const adminLinks = [
@@ -56,7 +81,9 @@ export default function DashboardLayout() {
     { to: ROUTES.ADMIN_ARTISTS, label: "إدارة الفنانين", icon: Palette },
     { to: ROUTES.ADMIN_ARTWORKS, label: "إدارة اللوحات", icon: Image },
     { to: ROUTES.ADMIN_USERS, label: "إدارة المستخدمين", icon: Users },
+    { to: ROUTES.ADMIN_SUPPORT, label: "تذاكر الدعم", icon: HeadphonesIcon },
     { to: ROUTES.ADMIN_AUDIT_LOGS, label: "سجل العمليات", icon: ScrollText },
+    { to: ROUTES.SETTINGS, label: "الإعدادات", icon: Settings },
   ];
 
   const activeLinks = isAdmin ? adminLinks : artistLinks;
@@ -73,50 +100,75 @@ export default function DashboardLayout() {
           onClick={onClick}
           title={link.label}
           className={({ isActive }) =>
-            `flex items-center py-2.5 rounded-lg text-sm font-medium transition-all duration-200 overflow-hidden ${showLabels ? "gap-3 px-4" : "gap-0 justify-center"
-            } ${isActive
-              ? "bg-[var(--color-primary)] text-white"
-              : "text-neutral-400 hover:bg-neutral-800 hover:text-white"
+            `flex items-center py-2.5 rounded-lg text-sm font-medium transition-all duration-200 overflow-hidden ${
+              showLabels ? "gap-3 px-4" : "gap-0 justify-center"
+            } ${
+              isActive
+                ? "bg-[var(--color-primary)] text-white"
+                : "text-neutral-400 hover:bg-neutral-800 hover:text-white"
             }`
           }
         >
           <Icon className="w-5 h-5 shrink-0" strokeWidth={1.5} />
           {/* ✅ النص بيختفي من الـ layout خالص لما مقفول */}
-          {showLabels && <span className="whitespace-nowrap">{link.label}</span>}
+          {showLabels && (
+            <span className="whitespace-nowrap">{link.label}</span>
+          )}
         </NavLink>
       );
     });
 
   return (
-    <div className="min-h-screen bg-[var(--color-surface)] font-body flex" dir="rtl">
+    <div
+      className="min-h-screen bg-[var(--color-surface)] font-body flex"
+      dir="rtl"
+    >
       {/* ═══ Desktop Sidebar ═══ */}
       <aside
-        className={`hidden lg:flex fixed inset-y-0 right-0 z-40 flex-col bg-[var(--color-inverse-surface)] text-neutral-300 transition-all duration-300 overflow-hidden shadow-xl ${isDesktopOpen ? "w-64" : "w-[76px]"
-          }`}
+        className={`hidden lg:flex fixed inset-y-0 right-0 z-40 flex-col bg-[var(--color-inverse-surface)] text-neutral-300 transition-all duration-300 overflow-hidden shadow-xl ${
+          isDesktopOpen ? "w-64" : "w-[76px]"
+        }`}
       >
         {/* Logo */}
-        <div className={`h-16 flex items-center border-b border-neutral-800 shrink-0 ${isDesktopOpen ? "px-4" : "justify-center"}`}>
-          <Link to={ROUTES.HOME} className="flex items-center gap-3 overflow-hidden">
+        <div
+          className={`h-16 flex items-center border-b border-neutral-800 shrink-0 ${isDesktopOpen ? "px-4" : "justify-center"}`}
+        >
+          <Link
+            to={ROUTES.HOME}
+            className="flex items-center gap-3 overflow-hidden"
+          >
             <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0">
-              <img src={logo2} alt="Logo" className="w-full h-full object-cover" />
+              <img
+                src={logo2}
+                alt="Logo"
+                className="w-full h-full object-cover"
+              />
             </div>
           </Link>
         </div>
 
         {/* User Info */}
-        <div className={`py-4 border-b border-neutral-800 flex items-center overflow-hidden shrink-0 ${isDesktopOpen ? "px-4 gap-3" : "justify-center"}`}>
+        <div
+          className={`py-4 border-b border-neutral-800 flex items-center overflow-hidden shrink-0 ${isDesktopOpen ? "px-4 gap-3" : "justify-center"}`}
+        >
           <div className="w-10 h-10 rounded-full bg-neutral-800 border border-neutral-700 flex items-center justify-center overflow-hidden shrink-0">
             {user?.avatar ? (
-              <img src={getMediaUrl(user.avatar)} alt={user.name} className="w-full h-full object-cover" />
+              <img
+                src={getMediaUrl(user.avatar)}
+                alt={user.name}
+                className="w-full h-full object-cover"
+              />
             ) : (
               <User className="w-5 h-5 text-neutral-400" />
             )}
           </div>
           {isDesktopOpen && (
             <div className="overflow-hidden whitespace-nowrap">
-              <h4 className="text-sm font-semibold text-white truncate">{user?.name}</h4>
+              <h4 className="text-sm font-semibold text-white truncate">
+                {user?.name}
+              </h4>
               <span className="text-xs text-[var(--color-secondary)]">
-                {isAdmin ?? "مدير المنصة" }
+                {isAdmin ?? "مدير المنصة"}
               </span>
             </div>
           )}
@@ -132,25 +184,29 @@ export default function DashboardLayout() {
           <button
             onClick={logout}
             title="تسجيل الخروج"
-            className={`flex items-center w-full py-2.5 rounded-lg text-sm font-medium text-neutral-400 hover:bg-neutral-800 hover:text-red-400 transition-all duration-200 overflow-hidden ${isDesktopOpen ? "gap-3 px-3" : "gap-0 justify-center"
-              }`}
+            className={`flex items-center w-full py-2.5 rounded-lg text-sm font-medium text-neutral-400 hover:bg-neutral-800 hover:text-red-400 transition-all duration-200 overflow-hidden ${
+              isDesktopOpen ? "gap-3 px-3" : "gap-0 justify-center"
+            }`}
           >
             <LogOut className="w-5 h-5 shrink-0" strokeWidth={1.5} />
-            {isDesktopOpen && <span className="whitespace-nowrap">تسجيل الخروج</span>}
+            {isDesktopOpen && (
+              <span className="whitespace-nowrap">تسجيل الخروج</span>
+            )}
           </button>
         </div>
       </aside>
 
       {/* ✅ Spacer ديناميكي */}
       <div
-        className={`hidden lg:block shrink-0 transition-all duration-300 ${isDesktopOpen ? "w-64" : "w-[76px]"
-          }`}
+        className={`hidden lg:block shrink-0 transition-all duration-300 ${
+          isDesktopOpen ? "w-64" : "w-[76px]"
+        }`}
       />
 
       {/* ═══ Main Content ═══ */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header */}
-        <header className="h-16 bg-[var(--color-surface-container-lowest)] border-b border-[var(--color-outline-variant)]/40 flex items-center justify-between px-4 sm:px-6 lg:px-8 sticky top-0 z-30">
+        <header className="h-16 bg-[var(--color-surface)] border-b border-[var(--color-outline-variant)]/40 flex items-center justify-between px-4 sm:px-6 lg:px-8 sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setIsMobileOpen(true)}
@@ -200,18 +256,11 @@ export default function DashboardLayout() {
       )}
 
       <div
-        className={`fixed inset-y-0 right-0 z-50 w-64 bg-[var(--color-inverse-surface)] text-neutral-300 flex flex-col transform transition-transform duration-300 lg:hidden ${isMobileOpen ? "translate-x-0" : "translate-x-full"
-          }`}
+        className={`fixed inset-y-0 right-0 z-50 w-64 bg-[var(--color-inverse-surface)] text-neutral-300 flex flex-col transform transition-transform duration-300 lg:hidden ${
+          isMobileOpen ? "translate-x-0" : "translate-x-full"
+        }`}
       >
         <div className="h-16 flex items-center justify-between px-5 border-b border-neutral-800 shrink-0">
-          <Link to={ROUTES.HOME} className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-[var(--color-primary)] to-[var(--color-secondary)] flex items-center justify-center">
-              <Palette className="w-4 h-4 text-white" />
-            </div>
-            <span className="text-lg font-display font-bold text-white">
-              فنون<span className="text-[var(--color-secondary)]">.sa</span>
-            </span>
-          </Link>
           <button
             onClick={() => setIsMobileOpen(false)}
             className="p-1 rounded-lg text-neutral-400 hover:text-white"
@@ -223,16 +272,20 @@ export default function DashboardLayout() {
         <div className="px-4 py-4 border-b border-neutral-800 flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-neutral-800 border border-neutral-700 flex items-center justify-center overflow-hidden shrink-0">
             {user?.avatar ? (
-              <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
+              <img
+                src={getMediaUrl(user.avatar)}
+                alt={user.name}
+                className="w-full h-full object-cover"
+              />
             ) : (
               <User className="w-5 h-5 text-neutral-400" />
             )}
           </div>
           <div>
-            <h4 className="text-sm font-semibold text-white truncate">{user?.name}</h4>
-            <span className="text-xs text-[var(--color-secondary)]">
-              {isAdmin ? "مدير المنصة" : "فنان تشكيلي"}
-            </span>
+            <h4 className="text-sm font-semibold text-white truncate">
+              {user?.name}
+            </h4>
+            <span className="text-xs text-[var(--color-secondary)]"></span>
           </div>
         </div>
 

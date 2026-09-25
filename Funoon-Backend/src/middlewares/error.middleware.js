@@ -14,6 +14,11 @@ const escapeHtml = (str) =>
   );
 
 const errorHandler = (err, req, res, next) => {
+  // ✅ الحماية اللي اتفقنا عليها قبل كده — لازم أول سطر
+  if (res.headersSent) {
+    return next(err);
+  }
+
   err.statusCode = err.statusCode || 500;
   err.status = err.status || "error";
 
@@ -25,24 +30,29 @@ const errorHandler = (err, req, res, next) => {
   // ✅ CastError
   if (err.name === "CastError") {
     const path = escapeHtml(err.path || "field");
-    const value = escapeHtml(String(err.value ?? ""));
     return res.status(400).json({
       success: false,
       message: `قيمة غير صالحة للحقل "${path}"`,
     });
   }
 
-  // ✅ DuplicateKeyError — escape الـ value
   if (err.code === 11000) {
-    const match = err.errmsg ? err.errmsg.match(/(["'])(\\?.)*?\1/) : null;
-    const value = match ? escapeHtml(match[0]) : "القيمة";
+    const field = err.keyValue ? Object.keys(err.keyValue)[0] : null;
+
+    const FIELD_LABELS = {
+      email: "البريد الإلكتروني",
+      phone: "رقم الجوال",
+    };
+
+    const fieldLabel = FIELD_LABELS[field] || "القيمة المدخلة";
+
     return res.status(400).json({
       success: false,
-      message: `القيمة ${value} مستخدمة مسبقاً. يرجى اختيار قيمة أخرى.`,
+      message: `${fieldLabel} مستخدم بالفعل. يرجى استخدام قيمة أخرى.`,
     });
   }
 
-  // ✅ ValidationError — escape كل message
+  // ✅ ValidationError
   if (err.name === "ValidationError") {
     const errors = Object.values(err.errors)
       .map((el) => escapeHtml(el.message))
@@ -53,7 +63,7 @@ const errorHandler = (err, req, res, next) => {
     });
   }
 
-  // ✅ JWT — عربي
+  // ✅ JWT
   if (err.name === "JsonWebTokenError") {
     return res.status(401).json({
       success: false,
@@ -67,10 +77,15 @@ const errorHandler = (err, req, res, next) => {
     });
   }
 
-  // ✅ Standard response — escape الـ message دايماً
-  res.status(err.statusCode).json({
+  // ✅ Standard response — دايمًا آخر حاجة، وبيتنفذ مرة واحدة بس
+  const isOperational = err.isOperational === true;
+  const publicMessage = isOperational
+    ? escapeHtml(err.message || "حدث خطأ غير متوقع")
+    : "حدث خطأ غير متوقع. يرجى المحاولة لاحقاً.";
+
+  return res.status(err.statusCode).json({
     success: false,
-    message: escapeHtml(err.message || "حدث خطأ غير متوقع"),
+    message: publicMessage,
     ...(err.data && { data: err.data }),
     ...(process.env.NODE_ENV === "development" && { stack: err.stack }),
   });

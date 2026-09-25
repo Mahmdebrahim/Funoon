@@ -13,6 +13,7 @@ export default function ArtistSubscriptionPage() {
 
     const subscription = stats?.subscription;
     const payments = paymentsData?.payments || paymentsData || [];
+    console.log(paymentsData)
 
     if (isLoading) {
         return (

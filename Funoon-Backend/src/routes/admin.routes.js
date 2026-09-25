@@ -13,6 +13,7 @@ const {
   getAdminStats,
   getFinancialStats,
   getAdminOrders,
+  forceCancelOrder,
   getAdminArtists,
   getPendingBankAccounts,
   verifyBankAccount,
@@ -22,6 +23,7 @@ const {
   unbanUser,
   getAdminArtworks,
   getPendingArtworks,
+  getArtworkOrderHistory,
   approveArtwork,
   rejectArtwork,
   suspendArtwork,
@@ -30,6 +32,11 @@ const {
   getAuditLogs,
 } = require("../controllers/admin.controller");
 
+const {
+  getSupportTickets,
+  updateTicketStatus,
+} = require("../controllers/support.controller");
+
 const { protect, restrictTo } = require("../middlewares/auth.middleware");
 const validate = require("../middlewares/validation.middleware");
 const {
@@ -37,6 +44,8 @@ const {
   markPaidWithdrawalValidator,
   rejectWithdrawalValidator,
 } = require("../validators/admin.validator");
+
+const { unfeatureArtwork } = require("../controllers/artwork.controller");
 
 router.use(protect);
 router.use(restrictTo("admin"));
@@ -69,8 +78,9 @@ router.get("/withdrawals/summary", getWithdrawalsSummary);
 
 // ═══ Orders ═══
 router.get("/orders", getAdminOrders);
+router.post("/orders/:orderId/force-cancel", forceCancelOrder);
 router.patch("/orders/:orderId/hold", holdOrderFunds);
-router.patch("/orders/:orderId/unhold", unholdOrderFunds); 
+router.patch("/orders/:orderId/unhold", unholdOrderFunds);
 router.patch("/orders/:orderId/release", releaseOrderFunds);
 
 router.get("/artists", getAdminArtists);
@@ -85,6 +95,7 @@ router.patch("/users/:id/unban", unbanUser);
 // ═══ Artworks Management ═══
 router.get("/artworks", getAdminArtworks);
 router.get("/artworks/pending", getPendingArtworks);
+router.get("/artworks/:id/orders", getArtworkOrderHistory);
 router.patch("/artworks/:id/approve", approveArtwork);
 router.patch("/artworks/:id/reject", rejectArtwork);
 router.patch("/artworks/:id/suspend", suspendArtwork);
@@ -92,8 +103,10 @@ router.patch("/artworks/:id/unsuspend", unsuspendArtwork);
 router.delete("/artworks/:id", deleteArtworkAdmin);
 
 // ✅ Admin can unfeature any artwork
-const { unfeatureArtwork } = require("../controllers/artwork.controller");
 router.patch("/artworks/:id/unfeature", unfeatureArtwork);
+
+router.get("/support", getSupportTickets);
+router.patch("/support/:id", updateTicketStatus);
 
 router.get("/audit-logs", getAuditLogs);
 

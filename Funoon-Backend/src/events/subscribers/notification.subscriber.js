@@ -10,6 +10,7 @@ const ADMIN_EVENTS = [
   EVENTS.ARTWORK_UPDATED_NEEDS_REVIEW,
   EVENTS.WITHDRAWAL_REQUESTED,
   EVENTS.SUPPORT_MESSAGE_RECEIVED,
+  EVENTS.REFUND_FAILED,
 ];
 
 /**
@@ -76,7 +77,39 @@ const buildNotification = (event, payload) => {
         icon: "CheckCircle2",
         data: { route: "/orders", orderId: payload.orderId },
       };
+    case EVENTS.ORDER_CANCELLED: {
+      // لو الإلغاء من OTO (returned/cancelled) → نبعت إشعار مختلف للفنان
+      if (payload.isOtoCancellation && payload.artistId) {
+        return {
+          user: payload.artistId,
+          type: "SHIPMENT_RETURNED",
+          title: payload.isReturned
+            ? "ارتجعت شحنة طلب إليك"
+            : "أُلغيت شحنة طلب",
+          body: payload.isReturned
+            ? `طلب #${payload.orderNumber}: ارتجعت الشحنة من ${payload.carrier} — يرجى التواصل مع الدعم أو استلام الشحنة`
+            : `طلب #${payload.orderNumber}: ألغت ${payload.carrier} الشحنة — تم استرداد المبلغ للمشتري`,
+          icon: "PackageX",
+          data: { route: "/dashboard/orders", orderId: payload.orderId },
+        };
+      }
 
+      // الإلغاء العادي للمشتري (بس لو كان مدفوع)
+      if (payload.buyerId && payload.totalAmount) {
+        return {
+          user: payload.buyerId,
+          type: "ORDER_CANCELLED",
+          title: `تم إلغاء طلبك #${payload.orderNumber}`,
+          body: payload.refundInitiated
+            ? "تم استرداد المبلغ — سيظهر خلال 5-10 أيام عمل"
+            : "جاري معالجة الاسترداد — سيتم التواصل معك خلال 24-48 ساعة",
+          icon: "XCircle",
+          data: { route: "/orders", orderId: payload.orderId },
+        };
+      }
+
+      return null;
+    }
     case EVENTS.ORDER_FUNDS_RELEASED:
       return {
         user: payload.artistId,
@@ -102,7 +135,7 @@ const buildNotification = (event, payload) => {
         user: payload.userId,
         type: "WITHDRAWAL_REJECTED",
         title: "تم رفض طلب السحب",
-        body: `تم رفض سحب ${payload.amount} ر.س. ${payload.reason || ""}`,
+        body: `تم رفض سحب ${payload.amount} :ر.س . السبب ${payload.reason || ""}`,
         icon: "XCircle",
         data: { route: "/dashboard/wallet" },
       };
@@ -125,6 +158,15 @@ const buildNotification = (event, payload) => {
         body: `اشتراكك ينتهي خلال ${payload.daysLeft} أيام — جدد الآن`,
         icon: "Clock",
         data: { route: "/subscription" },
+      };
+    case EVENTS.SUBSCRIPTION_ACTIVATED:
+      return {
+        user: payload.userId,
+        type: "SUBSCRIPTION_ACTIVATED",
+        title: "مبروك! أنت الآن فنان",
+        body: `تم تفعيل اشتراكك في باقة ${payload.planLabel} — يمكنك الآن رفع لوحاتك`,
+        icon: "Crown",
+        data: { route: "/dashboard" },
       };
 
     default:
@@ -163,7 +205,16 @@ const buildAdminNotification = (event, payload) => {
         icon: "Landmark",
         data: { route: "/admin/withdrawals" },
       };
-      
+
+    case EVENTS.REFUND_FAILED:
+      return {
+        type: "REFUND_FAILED",
+        title: "فشل استرداد مبلغ — تدخل يدوي مطلوب",
+        body: `فشل استرداد ${payload.amount} ر.س للطلب ${payload.orderIds[0]}. Payment ID: ${payload.paymentId}. Error: ${payload.error}`,
+        icon: "AlertTriangle",
+        data: { route: "/admin/orders" },
+      };
+
     case EVENTS.SUPPORT_MESSAGE_RECEIVED:
       return {
         type: "SUPPORT_MESSAGE_RECEIVED",
@@ -182,7 +233,6 @@ const buildAdminNotification = (event, payload) => {
 Object.values(EVENTS).forEach((event) => {
   eventEmitter.on(event, async (payload) => {
     try {
-      // ─── إشعارات الأدمن (broadcast لكل الأدمنز) ───
       if (ADMIN_EVENTS.includes(event)) {
         const admins = await User.find({ role: "admin" }).select("_id");
         if (!admins.length) return;

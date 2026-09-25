@@ -299,18 +299,14 @@
    Marquee Seamless Scroll (RTL & LTR Compatible)
    ═══════════════════════════════════════════════════ */
 @keyframes marqueeRTL {
-  0% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(50%);
-  }
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(calc(50% - 0.75rem)); }
 }
 
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marqueeRTL var(--marquee-duration, 30s) linear infinite;
+  animation: marqueeRTL var(--marquee-duration, 10s) linear infinite;
 }
 
 .animate-marquee:hover {

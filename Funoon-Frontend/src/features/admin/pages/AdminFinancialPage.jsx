@@ -173,14 +173,78 @@ function Card({ icon: Icon, label, value, sub, accent = "text-primary" }) {
     );
 }
 
+// ═══ Loading Skeleton ═══
 function LoadingState() {
     return (
-        <div className="space-y-6">
-            <div className="h-10 w-64 bg-surface-container animate-pulse" />
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                {[...Array(4)].map((_, i) => <div key={i} className="h-32 bg-surface-container animate-pulse" />)}
+        <div className="space-y-6 animate-pulse">
+            {/* ═══ Header + Best Month Badge ═══ */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div className="h-8 w-32 bg-surface-container-low rounded" />
+                    <div className="h-4 w-80 bg-surface-container-low rounded mt-2" />
+                </div>
+                <div className="flex items-center gap-2 px-4 py-2 bg-surface-container-lowest border border-outline-variant/40 rounded">
+                    <div className="w-4 h-4 bg-surface-container-low rounded" />
+                    <div className="h-3 w-48 bg-surface-container-low rounded" />
+                </div>
             </div>
-            <div className="h-72 bg-surface-container animate-pulse" />
+
+            {/* ═══ KPI Cards (4 كروت) ═══ */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[...Array(4)].map((_, i) => (
+                    <div key={i} className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+                        <div className="w-9 h-9 bg-surface-container-low rounded mb-3" />
+                        <div className="h-3 w-24 bg-surface-container-low rounded mb-1" />
+                        <div className="h-8 w-28 bg-surface-container-low rounded mb-2" />
+                        <div className="h-3 w-20 bg-surface-container-low rounded" />
+                    </div>
+                ))}
+            </div>
+
+            {/* ═══ Monthly Revenue Chart ═══ */}
+            <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+                <div className="h-5 w-40 bg-surface-container-low rounded mb-4" />
+                <div className="h-72 bg-surface-container-low rounded" />
+            </div>
+
+            {/* ═══ Platform Income + Withdrawals Charts ═══ */}
+            <div className="grid lg:grid-cols-2 gap-4">
+                <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+                    <div className="h-5 w-56 bg-surface-container-low rounded mb-4" />
+                    <div className="h-64 bg-surface-container-low rounded" />
+                </div>
+                <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+                    <div className="h-5 w-40 bg-surface-container-low rounded mb-4" />
+                    <div className="h-64 bg-surface-container-low rounded" />
+                </div>
+            </div>
+
+            {/* ═══ Monthly Table ═══ */}
+            <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 overflow-x-auto rounded-lg">
+                <div className="h-5 w-32 bg-surface-container-low rounded mb-4" />
+                <div className="w-full min-w-[640px]">
+                    {/* Table Header */}
+                    <div className="flex gap-4 pb-3 border-b border-outline-variant/30">
+                        {[...Array(7)].map((_, i) => (
+                            <div key={i} className="h-3 bg-surface-container-low rounded flex-1" />
+                        ))}
+                    </div>
+                    {/* Table Rows */}
+                    {[...Array(12)].map((_, i) => (
+                        <div key={i} className="flex gap-4 py-3 border-b border-outline-variant/20">
+                            {[...Array(7)].map((__, j) => (
+                                <div key={j} className="h-4 bg-surface-container-low rounded flex-1" />
+                            ))}
+                        </div>
+                    ))}
+                    {/* Total Row */}
+                    <div className="flex gap-4 py-3 bg-surface-container-low mt-1 border-t-2 border-outline-variant/40">
+                        {[...Array(7)].map((_, i) => (
+                            <div key={i} className="h-4 bg-surface-container-low rounded flex-1" />
+                        ))}
+                    </div>
+                </div>
+            </div>
         </div>
     );
 }

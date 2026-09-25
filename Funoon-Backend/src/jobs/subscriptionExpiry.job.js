@@ -4,63 +4,87 @@ const eventEmitter = require("../events/event-emitter");
 const EVENTS = require("../events/events");
 const logger = require("../utils/logger");
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
 /**
- * ✅ Run Daily Subscription Expiring Check
- * Checks active subscriptions expiring in exactly 7, 3, or 1 days
- * and emits SUBSCRIPTION_EXPIRING event for each matching user.
+ * ✅ Subscription Expiry Job
+ * Finds users whose subscription ended (any time) and still marked as active.
+ * Deactivates them and removes plan-specific features.
+ * 
+ * Safe to run multiple times (idempotent).
+ * Safe even if server was down for days.
  */
-async function runSubscriptionExpiringJob() {
+async function runSubscriptionExpiryJob() {
   try {
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
-    const users = await User.find({
+    // ✅ جيب أي user انتهى اشتراكه (أي وقت قبل اليوم) ولا يزال active
+    const expiredUsers = await User.find({
       "subscription.isActive": true,
-      "subscription.endDate": { $ne: null },
-    });
+      "subscription.endDate": { $lt: today },
+    }).select(
+      "_id name email subscription.plan subscription.endDate subscription.lastReminderSentAt",
+    );
 
-    logger.info(`⏰ Checking subscription expirations for ${users.length} user(s)...`);
+    logger.info(
+      `⏰ Found ${expiredUsers.length} expired subscription(s) to deactivate`,
+    );
 
-    for (const user of users) {
-      if (!user.subscription?.endDate) continue;
+    let deactivatedCount = 0;
 
+    for (const user of expiredUsers) {
       const endDate = new Date(user.subscription.endDate);
-      const endStart = new Date(endDate);
-      endStart.setHours(0, 0, 0, 0);
+      const daysSinceExpiry = Math.round((today - endDate) / MS_PER_DAY);
 
-      const diffMs = endStart.getTime() - todayStart.getTime();
-      const daysLeft = Math.round(diffMs / (1000 * 60 * 60 * 24));
+      // ✅ نلغي الاشتراك + نشيل الـ features
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            "subscription.isActive": false,
+            verifiedBadge: false,
+            freeShippingUsed: 0,
+          },
+        },
+      );
 
-      if ([7, 3, 1].includes(daysLeft)) {
-        const planConfig = User.PLAN_CONFIG?.[user.subscription.plan];
-        const planLabel = planConfig?.labelAr || user.subscription.plan;
+      deactivatedCount++;
+      logger.info(
+        `🔒 Subscription expired for user ${user._id} (${user.name}) — expired ${daysSinceExpiry} day(s) ago`,
+      );
 
-        eventEmitter.safeEmit(EVENTS.SUBSCRIPTION_EXPIRING, {
-          userId: user._id,
-          daysLeft,
-          planLabel,
-        });
+      // ✅ Event للإشعارات والإيميل
+      const planConfig = User.PLAN_CONFIG?.[user.subscription.plan];
+      const planLabel = planConfig?.labelAr || user.subscription.plan;
 
-        logger.info(
-          `🔔 Subscription expiring event emitted for user ${user._id} (${daysLeft} days left)`,
-        );
-      }
+      eventEmitter.safeEmit(EVENTS.SUBSCRIPTION_EXPIRED, {
+        userId: user._id,
+        email: user.email,
+        name: user.name,
+        planId: user.subscription.plan,
+        planLabel,
+        daysSinceExpiry,
+      });
     }
+
+    logger.info(
+      `✅ Subscription expiry job completed: deactivated=${deactivatedCount}`,
+    );
   } catch (error) {
-    logger.error(`❌ Subscription expiring job error: ${error.message}`);
+    logger.error(`❌ Subscription expiry job error: ${error.message}`);
   }
 }
 
 /**
- * ✅ Schedule Subscription Expiring Cron Job (Daily at 9:00 AM)
+ * ✅ Schedule Subscription Expiry Cron Job (Daily at 9:05 AM)
  */
-function startSubscriptionExpiringJob() {
-  // Run daily at 9:00 AM
-  cron.schedule("0 9 * * *", runSubscriptionExpiringJob);
-  logger.info("⏰ Subscription expiring cron job scheduled (daily at 9:00 AM)");
+function startSubscriptionExpiryJob() {
+  cron.schedule("52 1 * * *", runSubscriptionExpiryJob);
+  logger.info("⏰ Subscription expiry cron job scheduled (daily at 9:05 AM)");
 }
 
 module.exports = {
-  startSubscriptionExpiringJob,
-  runSubscriptionExpiringJob,
+  startSubscriptionExpiryJob,
+  runSubscriptionExpiryJob,
 };
