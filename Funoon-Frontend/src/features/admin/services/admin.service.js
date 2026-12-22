@@ -17,6 +17,8 @@ export const adminService = {
     const response = await api.get("/admin/orders", { params });
     return unwrap(response);
   },
+  forceCancelOrder: (orderId, reason) =>
+    api.post(`/admin/orders/${orderId}/force-cancel`, { reason }),
   holdOrder: async (orderId, reason) => {
     const response = await api.patch(`/admin/orders/${orderId}/hold`, {
       reason,
@@ -103,6 +105,11 @@ export const adminService = {
     const response = await api.get("/admin/artworks/pending", { params });
     return unwrap(response);
   },
+  // ═══ Artwork Order History ═══
+  getArtworkOrderHistory: async (id) => {
+    const response = await api.get(`/admin/artworks/${id}/orders`);
+    return unwrap(response);
+  },
   approveArtwork: async (id) => {
     const response = await api.patch(`/admin/artworks/${id}/approve`);
     return unwrap(response);
@@ -125,6 +132,22 @@ export const adminService = {
   },
   deleteArtwork: async (id) => {
     const response = await api.delete(`/admin/artworks/${id}`);
+    return unwrap(response);
+  },
+
+  // ═══ Support Tickets ═══
+  getSupportTickets: async (params = {}) => {
+    const response = await api.get("/admin/support", { params });
+    return unwrap(response);
+  },
+
+  updateTicketStatus: async (id, status) => {
+    const response = await api.patch(`/admin/support/${id}`, { status });
+    return unwrap(response);
+  },
+
+  replyToTicket: async (id, reply) => {
+    const response = await api.post(`/admin/support/${id}/reply`, { reply });
     return unwrap(response);
   },
 };

@@ -10,14 +10,14 @@ const {
 } = require("../utils/api-error");
 const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
-const logger = require("../utils/logger")
+const logger = require("../utils/logger");
+const M = require("../utils/messages");
 
 // Helper: Get consistent cookie options
 const getCookieOptions = () => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-  maxAge: 90 * 24 * 60 * 60 * 1000, // 90 days
   path: "/",
 });
 
@@ -49,20 +49,40 @@ const generateAccessToken = (user) => {
   return jwt.sign(
     { userId: user._id, role: user.role, email: user.email },
     process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "15m" },
+    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
   );
 };
 
 // @desc    Register a new user
 // @route   POST /api/v1/auth/register
 // @access  Public
+const normalizePhone = (rawPhone) => {
+  if (!rawPhone) return undefined;
+  let digits = rawPhone.replace(/[\s-]/g, "");
+  if (digits.startsWith("+966")) return digits;
+  if (digits.startsWith("966")) return `+${digits}`;
+  if (digits.startsWith("05")) return `+966${digits.slice(1)}`;
+  if (digits.startsWith("5")) return `+966${digits}`;
+  return digits;
+};
 const register = catchAsync(async (req, res, next) => {
   const { name, email, password, phone, role, termsAccepted } = req.body;
 
   // 1. Check duplicate email
   const existingUser = await User.findOne({ email });
   if (existingUser) {
-    throw new BadRequestError("Email already exists");
+    throw new BadRequestError(M.auth.emailExists);
+  }
+
+  const normalizedPhone = normalizePhone(phone);
+
+  if (normalizedPhone) {
+    const existingPhone = await User.findOne({ phone: normalizedPhone });
+    if (existingPhone) {
+      throw new BadRequestError(
+        M.auth.phoneExists || "رقم الجوال مستخدم بالفعل",
+      );
+    }
   }
 
   // 2. Create user (unverified)
@@ -70,7 +90,7 @@ const register = catchAsync(async (req, res, next) => {
     name,
     email,
     password,
-    phone,
+    phone: normalizedPhone,
     role,
     termsAccepted,
     emailVerified: false,
@@ -82,25 +102,42 @@ const register = catchAsync(async (req, res, next) => {
     .createHash("sha256")
     .update(otp)
     .digest("hex");
-  user.emailVerificationOTPExpires = Date.now() + 5 * 60 * 1000; // 10 min
+  user.emailVerificationOTPExpires = Date.now() + 5 * 60 * 1000;
   user.otpLastSentAt = new Date();
   await user.save({ validateBeforeSave: false });
 
+  //! in production 
   // 4. Send OTP Email
-  const emailSent = await EmailService.sendVerificationOTP(user, otp);
-  if (!emailSent) {
-    user.emailVerificationOTP = undefined;
-    user.emailVerificationOTPExpires = undefined;
-    user.otpLastSentAt = undefined;
-    await user.save({ validateBeforeSave: false });
-    throw new Error("فشل إرسال بريد التأكيد. يرجى المحاولة مرة أخرى.");
+  // const emailSent = await EmailService.sendVerificationOTP(user, otp);
+
+  // if (!emailSent) {
+  //   user.emailVerificationOTP = undefined;
+  //   user.emailVerificationOTPExpires = undefined;
+  //   user.otpLastSentAt = undefined;
+  //   await user.save({ validateBeforeSave: false });
+  //   throw new Error(M.auth.otpSendFailed);
+  // }
+
+  try {
+    await EmailService.sendVerificationOTP(user, otp);
+  } catch (err) {
+    logger.warn(`⚠️ Verification email failed (OTP in console): ${otp}`);
+    // ✅ في dev mode: نكمل — الـ OTP مطبوع في console
+    // في production: ممكن نرمي error هنا لو عايزين
+    if (process.env.NODE_ENV === "production") {
+      user.emailVerificationOTP = undefined;
+      user.emailVerificationOTPExpires = undefined;
+      user.otpLastSentAt = undefined;
+      await user.save({ validateBeforeSave: false });
+      throw new Error(M.auth.otpSendFailed);
+    }
   }
 
   // 5. ⚠️ لا نرجع tokens — فقط userId + email للـ verify page
   return ApiResponse.created(
     res,
     { userId: user._id, email: user.email },
-    "تم إرسال رمز التأكيد إلى بريدك الإلكتروني",
+    M.auth.otpSent,
   );
 });
 
@@ -114,15 +151,20 @@ const login = catchAsync(async (req, res, next) => {
     "+password +isActive +emailVerificationOTP +emailVerificationOTPExpires +otpAttempts +otpLockedUntil +otpLastSentAt",
   );
 
+  if (user && user.isBanned) {
+    logger.warn(`🚫 Banned user tried to login: ${email}`);
+    throw new UnauthorizedError(M.auth.accountBanned);
+  }
+
   if (!user || !user.isActive) {
     logger.warn(`❌ Failed login attempt for: ${email}`);
-    throw new UnauthorizedError("بيانات الدخول غير صحيحة");
+    throw new UnauthorizedError(M.auth.invalidCredentials);
   }
 
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
     logger.warn(`❌ Wrong password for: ${email}`);
-    throw new UnauthorizedError("بيانات الدخول غير صحيحة");
+    throw new UnauthorizedError(M.auth.invalidCredentials);
   }
 
   if (!user.emailVerified) {
@@ -136,9 +178,7 @@ const login = catchAsync(async (req, res, next) => {
     }
 
     if (user.otpDailyCount >= 10) {
-      throw new BadRequestError(
-        "تم تجاوز الحد اليومي لرموز التأكيد — حاول غداً",
-      );
+      throw new BadRequestError(M.auth.otpDailyLimit);
     }
 
     user.otpDailyCount += 1;
@@ -159,9 +199,7 @@ const login = catchAsync(async (req, res, next) => {
       EmailService.sendVerificationOTP(user, otp).catch(() => {});
     }
 
-    const err = new UnauthorizedError(
-      "يرجى تأكيد بريدك الإلكتروني أولاً — أعدنا إرسال رمز جديد",
-    );
+    const err = new UnauthorizedError(M.auth.emailNotVerifiedWithResend);
     err.statusCode = 401;
     err.data = {
       needsVerification: true,
@@ -181,11 +219,7 @@ const login = catchAsync(async (req, res, next) => {
   user.password = undefined;
   user.isActive = undefined;
 
-  return ApiResponse.success(
-    res,
-    { user, accessToken },
-    "Logged in successfully",
-  );
+  return ApiResponse.success(res, { user, accessToken }, M.auth.loggedIn);
 });
 
 // @desc    Refresh access token
@@ -193,7 +227,7 @@ const login = catchAsync(async (req, res, next) => {
 // @access  Public
 const refreshToken = catchAsync(async (req, res, next) => {
   const token = req.cookies.refreshToken;
-  if (!token) throw new UnauthorizedError("No refresh token provided");
+  if (!token) throw new UnauthorizedError(M.auth.noRefreshToken);
 
   const storedToken = await RefreshToken.findOne({
     token,
@@ -207,19 +241,28 @@ const refreshToken = catchAsync(async (req, res, next) => {
       await RefreshToken.deleteMany({ user: stolenToken.user });
     }
     res.clearCookie("refreshToken", getCookieOptions());
-    throw new UnauthorizedError("جلسة منتهية — يرجى تسجيل الدخول مرة أخرى");
+    throw new UnauthorizedError(M.auth.sessionExpired);
   }
 
   const user = storedToken.user;
+  if (!user) {
+    res.clearCookie("refreshToken", getCookieOptions());
+    throw new UnauthorizedError(M.auth.invalidToken);
+  }
+  if (user.isBanned) {
+    await RefreshToken.deleteMany({ user: user._id });
+    res.clearCookie("refreshToken", getCookieOptions());
+    const err = new UnauthorizedError(M.auth.accountBanned);
+    err.data = { banned: true };
+    throw err;
+  }
   if (!user || !user.isActive) {
     await RefreshToken.deleteOne({ _id: storedToken._id });
-    throw new UnauthorizedError("User account is disabled");
+    throw new UnauthorizedError(M.auth.accountDisabled);
   }
 
-  // ✅ امسح الـ token القديم
   await RefreshToken.deleteOne({ _id: storedToken._id });
 
-  // ✅ اعمل tokens جديدة
   const newAccessToken = generateAccessToken(user);
   const newRefreshToken = await generateRefreshToken(user);
 
@@ -242,9 +285,14 @@ const logout = catchAsync(async (req, res, next) => {
     await RefreshToken.deleteOne({ token });
   }
 
-  res.clearCookie("refreshToken", getCookieOptions());
+  res.clearCookie("refreshToken", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+  });
 
-  return ApiResponse.success(res, null, "Logged out successfully");
+  return ApiResponse.success(res, null, M.auth.loggedOut);
 });
 
 // @desc    Request password reset token
@@ -274,7 +322,7 @@ const forgotPassword = catchAsync(async (req, res, next) => {
   await user.save({ validateBeforeSave: false });
 
   // 3. Send Email
-  const resetUrl = `${process.env.FRONTEND_URL || "http://localhost:5173"}/reset-password?token=${resetToken}`;
+  const resetUrl = `${process.env.FRONTEND_URL || "http://localhost:5173/"}reset-password?token=${resetToken}`;
   // if (process.env.NODE_ENV === "development") {
   //   console.log("🔑 Password Reset URL:", resetUrl);
   //   return ApiResponse.success(
@@ -289,10 +337,10 @@ const forgotPassword = catchAsync(async (req, res, next) => {
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
     await user.save({ validateBeforeSave: false });
-    throw new Error("Error sending email. Please try again later.");
+    throw new Error(M.auth.emailSendFailed);
   }
 
-  return ApiResponse.success(res, null, "Password reset link sent to email");
+  return ApiResponse.success(res, null, M.auth.passwordResetSent);
 });
 
 // @desc    Reset password using token
@@ -301,7 +349,7 @@ const forgotPassword = catchAsync(async (req, res, next) => {
 const resetPassword = catchAsync(async (req, res, next) => {
   const { token, password } = req.body;
   if (!token) {
-    throw new BadRequestError("Token is required");
+    throw new BadRequestError(M.auth.passwordResetTokenRequired);
   }
 
   // 1. Hash token
@@ -314,7 +362,7 @@ const resetPassword = catchAsync(async (req, res, next) => {
   });
 
   if (!user) {
-    throw new BadRequestError("Token is invalid or has expired");
+    throw new BadRequestError(M.auth.passwordResetInvalid);
   }
 
   // 3. Set new password
@@ -327,7 +375,7 @@ const resetPassword = catchAsync(async (req, res, next) => {
   // 4. Revoke all active refresh tokens for this user
   await RefreshToken.deleteMany({ user: user._id });
 
-  return ApiResponse.success(res, null, "Password reset successfully");
+  return ApiResponse.success(res, null, M.auth.passwordResetSuccess);
 });
 
 // @desc    Get current user
@@ -335,7 +383,7 @@ const resetPassword = catchAsync(async (req, res, next) => {
 // @access  Private
 const getMe = catchAsync(async (req, res, next) => {
   const user = await User.findById(req.user._id);
-  return ApiResponse.success(res, user, "Current user details fetched");
+  return ApiResponse.success(res, user, M.auth.currentUserFetched);
 });
 
 // @desc    Verify email using OTP
@@ -345,7 +393,10 @@ const verifyEmail = catchAsync(async (req, res, next) => {
   const { userId, otp } = req.body;
 
   // Hash الـ OTP المُدخل
-  const hashedOtp = crypto.createHash("sha256").update(String(otp)).digest("hex");
+  const hashedOtp = crypto
+    .createHash("sha256")
+    .update(String(otp))
+    .digest("hex");
 
   // ابحث عن المستخدم مع الحقول المطلوبة
   const user = await User.findById(userId).select(
@@ -366,6 +417,10 @@ const verifyEmail = catchAsync(async (req, res, next) => {
     throw new UnauthorizedError(
       `تم قفل التأكيد مؤقتاً — حاول بعد ${minutesLeft} دقيقة`,
     );
+  }
+  if (user.otpLockedUntil && user.otpLockedUntil <= new Date()) {
+    user.otpAttempts = 0;
+    user.otpLockedUntil = undefined;
   }
 
   // تحقق من انتهاء الصلاحية أو عدم تطابق الـ OTP
@@ -407,7 +462,16 @@ const verifyEmail = catchAsync(async (req, res, next) => {
 
   return ApiResponse.success(
     res,
-    { user: { _id: user._id, name: user.name, email: user.email, role: user.role, emailVerified: user.emailVerified }, accessToken },
+    {
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        emailVerified: user.emailVerified,
+      },
+      accessToken,
+    },
     "تم تأكيد بريدك الإلكتروني بنجاح",
   );
 });
@@ -429,6 +493,17 @@ const resendVerificationOTP = catchAsync(async (req, res, next) => {
       null,
       "إذا كان الحساب موجوداً، سيتم إرسال رمز جديد",
     );
+  }
+
+  if (user.otpLockedUntil && user.otpLockedUntil > new Date()) {
+    const minutesLeft = Math.ceil((user.otpLockedUntil - Date.now()) / 60000);
+    throw new UnauthorizedError(M.auth.otpLocked(minutesLeft));
+  }
+
+  // ✅ 2) لو القفل انتهى → افتح صفحة جديدة من المحاولات
+  if (user.otpLockedUntil && user.otpLockedUntil <= new Date()) {
+    user.otpAttempts = 0;
+    user.otpLockedUntil = undefined;
   }
 
   if (user.emailVerified) {
@@ -492,10 +567,19 @@ const checkVerificationStatus = catchAsync(async (req, res, next) => {
   const user = await User.findById(userId).select("emailVerified");
   if (!user) {
     // رسالة عامة
-    return ApiResponse.success(res, { emailVerified: false }, "Status fetched");
+    return ApiResponse.success(
+      res,
+      { emailVerified: false },
+      M.auth.verificationStatusFetched,
+    );
   }
-  return ApiResponse.success(res, { emailVerified: user.emailVerified }, "Status fetched");
+  return ApiResponse.success(
+    res,
+    { emailVerified: user.emailVerified },
+    M.auth.verificationStatusFetched,
+  );
 });
+
 
 module.exports = {
   register,

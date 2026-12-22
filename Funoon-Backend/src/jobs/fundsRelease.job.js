@@ -23,7 +23,7 @@ async function releaseFundsForOrder(order, session) {
           user: order.artist,
           type: "CREDIT_RELEASE",
           amount: order.financials.totalArtistEarning,
-          description: `إطلاق تلقائي لأموال الطلب #${order._id} بعد انتهاء مهلة الاستلام`,
+          description: `إطلاق تلقائي لأموال الطلب #${order._id.toString().slice(-6).toUpperCase()} بعد انتهاء مهلة الاستلام`,
           balanceAfter: {
             available: wallet.balance.available,
             pending: wallet.balance.pending,
@@ -44,7 +44,7 @@ async function runFundsReleaseJob() {
     onHold: false,
     fundsReleased: false,
     "shipping.deliveredAt": { $lte: cutoff },
-  });
+  }).limit(50);
 
   if (orders.length === 0) return;
   logger.info(`💰 Funds release job: ${orders.length} order(s) to process`);
@@ -78,7 +78,7 @@ async function runFundsReleaseJob() {
 
       await releaseFundsForOrder(locked, session);
       await session.commitTransaction();
-      session.endSession(); // ✅ close session هنا
+      session.endSession();
       logger.info(`✅ Funds released for order ${order._id}`);
     } catch (err) {
       await session.abortTransaction();
@@ -97,7 +97,7 @@ async function runFundsReleaseJob() {
 
 function startFundsReleaseJob() {
   const intervalMs = Number(
-    process.env.FUND_RELEASE_INTERVAL_MS || 60 * 60 * 1000,
+    process.env.FUND_RELEASE_INTERVAL_MS || 1 * 60 * 1000,
   );
   setInterval(runFundsReleaseJob, intervalMs);
   logger.info(

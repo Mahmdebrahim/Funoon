@@ -35,9 +35,18 @@ export const ordersService = {
     }
   },
 
+  getOrderByPaymentId: async (paymentId) => {
+    const response = await api.get(`/orders/by-payment/${paymentId}`);
+    return response?.data ?? response;
+  },
+
   checkout: async (paymentMethod = "creditcard") => {
     try {
-      const { data } = await api.post("/orders/checkout", { paymentMethod });
+      const { data } = await api.post(
+        "/orders/checkout",
+        { paymentMethod },
+        { timeout: 40000 },
+      );
       return data?.data || data;
     } catch (error) {
       console.error("❌ Error performing checkout:", error);

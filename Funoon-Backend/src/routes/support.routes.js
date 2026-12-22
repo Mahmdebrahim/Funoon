@@ -20,8 +20,5 @@ const supportLimiter = rateLimit({
 
 router.post("/", supportLimiter, createContactMessage);
 
-router.use(protect, restrictTo("admin"));
-router.get("/", getSupportTickets);
-router.patch("/:id", updateTicketStatus);
 
 module.exports = router;

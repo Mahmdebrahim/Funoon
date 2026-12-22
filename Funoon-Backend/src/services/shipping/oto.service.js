@@ -1,6 +1,6 @@
 // src/services/shipping/oto.service.js
 const axios = require("axios");
-const logger = require("../../utils/logger")
+const logger = require("../../utils/logger");
 
 class OTOService {
   constructor() {
@@ -20,6 +20,7 @@ class OTOService {
       const response = await axios.post(
         `${this.baseURL}/rest/v2/refreshToken`,
         { refresh_token: this.refreshToken },
+        { timeout: 15000 },
       );
 
       this.accessToken = response.data.access_token;
@@ -166,14 +167,17 @@ class OTOService {
   async createOrder(orderData) {
     const {
       orderId,
-      deliveryOptionId,
       paymentMethod = "paid",
       amount,
+      amount_due = 0, // ✅ NEW
+      subtotal, // ✅ NEW
+      shippingAmount = 0, // ✅ NEW
       packageWeight,
       packageCount = 1,
       boxWidth = 60,
       boxLength = 80,
       boxHeight = 5,
+      boxes, // ✅ NEW
       items,
       senderInformation,
       customer,
@@ -231,10 +235,11 @@ class OTOService {
     const otoOrderData = {
       orderId: orderId,
       senderInformation: finalSenderInfo,
-      // ❌ شيلنا createShipment: true - هنعملها في خطوة منفصلة
-      deliveryOptionId: deliveryOptionId,
+      createShipment: false,
       payment_method: paymentMethod,
       amount: amount,
+      subtotal: subtotal, // ✅ NEW
+      shippingAmount: shippingAmount, // ✅ NEW[]
       amount_due: paymentMethod === "cod" ? amount : 0,
       currency: "SAR",
       packageCount: packageCount,
@@ -242,7 +247,7 @@ class OTOService {
       boxWidth: boxWidth,
       boxLength: boxLength,
       boxHeight: boxHeight,
-      orderDate: orderDate, // ✅ format صحيح: dd/MM/yyyy HH:mm
+      orderDate: orderDate,
       customer: finalCustomer,
       items: (items || []).map((item) => ({
         name: item.name || item.artworkTitle || "Artwork",
@@ -250,7 +255,7 @@ class OTOService {
         quantity: item.quantity || 1,
         sku: item.sku || `ART-${item._id || Date.now()}`,
       })),
-      shippingNotes: "Artwork - Handle with care - Fragile 🎨",
+      shippingNotes: "Artwork - Handle with care - Fragile ",
       language: "ar",
     };
 
@@ -260,7 +265,6 @@ class OTOService {
       `   Sender: ${finalSenderInfo.senderFullName} (${finalSenderInfo.senderCity})`,
     );
     console.log(`   Customer: ${finalCustomer.name} (${finalCustomer.city})`);
-    console.log(`   Delivery Option ID: ${deliveryOptionId}`);
     console.log(`   Amount: ${amount} SAR`);
 
     const response = await this._request(
@@ -277,14 +281,52 @@ class OTOService {
    * @param {string} orderId - معرف الأوردر (مثلاً: "FUNOON-xxx")
    * @param {number} deliveryOptionId - معرف شركة الشحن
    */
-  async createShipment(orderId, deliveryOptionId) {
+  async createShipment(orderId, deliveryOptionId, options = {}) {
     console.log(`📦 Creating OTO shipment for order: ${orderId}`);
     console.log(`   Delivery Option ID: ${deliveryOptionId}`);
 
-    const response = await this._request("POST", "/rest/v2/createShipment", {
+    const {
+      packageWeight,
+      boxWidth,
+      boxLength,
+      boxHeight,
+      packageCount = 1,
+      whoPays = "sellerPaysDeliveryFee",
+      pickingType = "PICKUP_BY_DC",
+    } = options;
+
+    const shipmentData = {
       orderId: orderId,
-      deliveryOptionId: deliveryOptionId,
-    });
+      deliveryOptionId: Number(deliveryOptionId), // ✅ convert to int
+    };
+
+    // ✅ أضف الـ optional fields لو موجودة
+    if (packageWeight) shipmentData.packageWeight = packageWeight;
+    if (boxWidth) shipmentData.boxWidth = boxWidth;
+    if (boxLength) shipmentData.boxLength = boxLength;
+    if (boxHeight) shipmentData.boxHeight = boxHeight;
+    if (packageCount) shipmentData.packageCount = packageCount;
+    if (whoPays) shipmentData.whoPays = whoPays;
+    if (pickingType) shipmentData.pickingType = pickingType;
+
+    const response = await this._request(
+      "POST",
+      "/rest/v2/createShipment",
+      shipmentData,
+    );
+
+    if (response?.success === false) {
+      console.error(`❌ OTO createShipment returned success:false:`, response);
+      const error = new Error(
+        response.otoErrorMessage ||
+          response.errorMsg ||
+          "OTO createShipment failed",
+      );
+      error.otoErrorCode = response.otoErrorCode;
+      error.otoErrorMessage = response.otoErrorMessage || response.errorMsg;
+      error.fullError = response;
+      throw error;
+    }
 
     console.log(`✅ OTO shipment created for: ${orderId}`);
     return response;
@@ -343,9 +385,3 @@ class OTOService {
 }
 
 module.exports = new OTOService();
-
-
-
-
-
-

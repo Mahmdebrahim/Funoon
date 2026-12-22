@@ -9,6 +9,7 @@ const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
 const eventEmitter = require("../events/event-emitter");
 const EVENTS = require("../events/events");
+const M = require("../utils/messages");
 
 // @desc    Request withdrawal
 // @route   POST /api/v1/withdrawals
@@ -105,7 +106,8 @@ const requestWithdrawal = catchAsync(async (req, res, next) => {
           user: userId,
           type: "DEBIT_WITHDRAWAL",
           amount: value,
-          description: `Withdrawal request #${withdrawal[0]._id}`,
+          // description: `Withdrawal request #${withdrawal[0]._id}`,
+          description: `طلب سحب #${withdrawal[0]._id.toString().slice(-6).toUpperCase()}`,
           balanceAfter: {
             available: wallet.balance.available,
             pending: wallet.balance.pending,

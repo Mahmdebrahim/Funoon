@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import * as Dialog from "@radix-ui/react-dialog";
-import { motion, AnimatePresence } from "framer-motion";
 import {
-    Palette, CheckCircle2, XCircle, Search, Loader2, X,
+    Palette, CheckCircle2, XCircle, Search, Loader2,
     Wallet, Image, ShoppingBag, Landmark, Calendar, Clock,
 } from "lucide-react";
 import { adminService } from "../services/admin.service";
+import { SharedModal, ModalActions } from "../../../components/SharedModal";
 
 const fmt = (v) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(v || 0);
 
@@ -85,7 +84,7 @@ export default function AdminArtistsPage() {
 
     console.log(artistsData)
 
-    const { data: pendingData } = useQuery({
+    const { data: pendingData, isLoading: loadingPending } = useQuery({
         queryKey: ["pendingBankAccounts"],
         queryFn: () => adminService.getPendingBankAccounts(),
     });
@@ -93,6 +92,38 @@ export default function AdminArtistsPage() {
     const artists = artistsData?.artists || [];
     const pagination = artistsData?.pagination || { total: 0, pages: 0 };
     const pendingAccounts = pendingData?.accounts || [];
+
+    // ✅ Loading Skeleton
+    const showSkeleton = tab === "artists" ? loadingArtists : loadingPending;
+
+    if (showSkeleton) return (
+        <div className="space-y-5">
+            {/* ═══ Header ═══ */}
+            <div>
+                <div className="h-8 w-40 bg-surface-container-low rounded animate-pulse" />
+                <div className="h-4 w-96 bg-surface-container-low rounded mt-2 animate-pulse" />
+            </div>
+
+            {/* ═══ Tabs ═══ */}
+            <div className="flex gap-1">
+                {[...Array(2)].map((_, i) => (
+                    <div key={i} className="flex items-center gap-2 px-4 py-2 bg-surface-container-lowest border border-outline-variant/40 rounded">
+                        <div className="w-3.5 h-3.5 bg-surface-container-low rounded animate-pulse" />
+                        <div className="h-4 w-28 bg-surface-container-low rounded animate-pulse" />
+                    </div>
+                ))}
+            </div>
+
+            {/* ═══ Artists Tab Skeleton ═══ */}
+            {tab === "artists" && <ArtistsTabSkeleton />}
+
+            {/* ═══ Pending Tab Skeleton ═══ */}
+            {tab === "pending" && <PendingTabSkeleton />}
+
+            <VerifyModal account={verifyTarget} onClose={() => setVerifyTarget(null)} />
+            <RejectModal account={rejectTarget} onClose={() => setRejectTarget(null)} />
+        </div>
+    );
 
     return (
         <div className="space-y-5">
@@ -146,7 +177,7 @@ function TabButton({ active, onClick, children }) {
     return (
         <button
             onClick={onClick}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-body font-semibold border transition-premium ${active
+            className={`flex cursor-pointer items-center gap-2 px-4 py-2 text-xs font-body font-semibold border transition-premium ${active
                     ? "bg-primary text-white border-primary"
                     : "bg-surface-container-lowest border-outline-variant/40 text-on-surface-variant hover:border-primary"
                 }`}
@@ -175,7 +206,7 @@ function ArtistsTab({ artists, loading, search, setSearch, page, setPage, pagina
             </div>
 
             {/* Table */}
-            <div className="bg-surface-container-lowest border border-outline-variant/40 overflow-x-auto">
+            <div className="bg-surface-container-lowest border rounded-lg border-outline-variant/40 overflow-x-auto">
                 <table className="w-full text-sm min-w-[900px]">
                     <thead>
                         <tr className="text-right text-[10px] font-body font-semibold uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/30 bg-surface-container-low/50">
@@ -187,9 +218,6 @@ function ArtistsTab({ artists, loading, search, setSearch, page, setPage, pagina
                         </tr>
                     </thead>
                     <tbody>
-                        {loading && (
-                            <tr><td colSpan={5} className="p-8 text-center text-on-surface-variant">جاري التحميل...</td></tr>
-                        )}
                         {!loading && artists.length === 0 && (
                             <tr>
                                 <td colSpan={5} className="p-12 text-center">
@@ -287,15 +315,15 @@ function PendingTab({ accounts, onVerify, onReject }) {
     return (
         <>
             {accounts.length === 0 ? (
-                <div className="bg-surface-container-lowest border border-outline-variant/40 p-12 text-center">
+                <div className="bg-surface-container-lowest border rounded-lg border-outline-variant/40 p-12 text-center">
                     <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-500" />
-                    <p className="text-sm text-on-surface">كل الحسابات موثقة ✅</p>
+                    <p className="text-sm text-on-surface">كل الحسابات موثقة</p>
                     <p className="text-xs text-on-surface-variant mt-1">مفيش حسابات في طابور المراجعة</p>
                 </div>
             ) : (
                 <div className="grid gap-3">
                     {accounts.map((acc) => (
-                        <div key={acc._id} className="bg-surface-container-lowest border border-outline-variant/40 p-5">
+                        <div key={acc._id} className="bg-surface-container-lowest border rounded-lg border-outline-variant/40 p-5">
                             <div className="flex flex-wrap items-start justify-between gap-4">
                                 <div className="space-y-3 min-w-0 flex-1">
                                     <div>
@@ -316,7 +344,7 @@ function PendingTab({ accounts, onVerify, onReject }) {
                                         onClick={() => onVerify(acc)}
                                         className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition-premium"
                                     >
-                                        ✅ توثيق
+                                         توثيق
                                     </button>
                                     <button
                                         onClick={() => onReject(acc)}
@@ -334,9 +362,138 @@ function PendingTab({ accounts, onVerify, onReject }) {
     );
 }
 
+// ═══ Artists Tab Skeleton ═══
+function ArtistsTabSkeleton() {
+    return (
+        <div className="space-y-5 animate-pulse">
+            {/* ═══ Search Input ═══ */}
+            <div className="relative max-w-md">
+                <div className="pr-9 pl-3 py-2 bg-surface-container-lowest border border-outline-variant/40 rounded">
+                    <div className="h-4 w-40 bg-surface-container-low rounded" />
+                </div>
+            </div>
+
+            {/* ═══ Table ═══ */}
+            <div className="bg-surface-container-lowest border rounded-lg border-outline-variant/40 overflow-x-auto">
+                <div className="w-full min-w-[900px]">
+                    {/* Table Header */}
+                    <div className="flex border-b border-outline-variant/30 bg-surface-container-low/50">
+                        {["الفنان", "الباقة", "الإحصائيات", "المحفظة", "البنك"].map((label, i) => (
+                            <div key={i} className="flex-1 p-3">
+                                <div className="h-3 w-16 bg-surface-container-low rounded" />
+                            </div>
+                        ))}
+                    </div>
+                    {/* Table Rows */}
+                    {[...Array(8)].map((_, i) => (
+                        <div key={i} className="flex border-b border-outline-variant/20 last:border-0">
+                            {/* الفنان: اسم + إيميل + تاريخ */}
+                            <div className="flex-1 p-3 space-y-1.5">
+                                <div className="h-4 w-32 bg-surface-container-low rounded" />
+                                <div className="h-3 w-40 bg-surface-container-low rounded" />
+                                <div className="h-2.5 w-24 bg-surface-container-low rounded" />
+                            </div>
+                            {/* الباقة: اسم + تاريخ + badge */}
+                            <div className="flex-1 p-3 space-y-1.5">
+                                <div className="h-4 w-20 bg-surface-container-low rounded" />
+                                <div className="flex items-center gap-1">
+                                    <div className="w-3 h-3 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-16 bg-surface-container-low rounded" />
+                                </div>
+                                <div className="h-5 w-14 bg-surface-container-low rounded" />
+                            </div>
+                            {/* الإحصائيات: 3 سطور */}
+                            <div className="flex-1 p-3 space-y-1.5">
+                                <div className="flex items-center gap-1.5">
+                                    <div className="w-3 h-3 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-16 bg-surface-container-low rounded" />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <div className="w-3 h-3 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-16 bg-surface-container-low rounded" />
+                                </div>
+                                <div className="h-3 w-20 bg-surface-container-low rounded" />
+                            </div>
+                            {/* المحفظة: 2 سطر */}
+                            <div className="flex-1 p-3 space-y-1.5">
+                                <div className="flex items-center gap-1.5">
+                                    <div className="w-3 h-3 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-12 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-14 bg-surface-container-low rounded" />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <div className="w-3 h-3 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-12 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-14 bg-surface-container-low rounded" />
+                                </div>
+                            </div>
+                            {/* البنك: badge + معلومات */}
+                            <div className="flex-1 p-3 space-y-1.5">
+                                <div className="h-5 w-20 bg-surface-container-low rounded" />
+                                <div className="h-3 w-28 bg-surface-container-low rounded" />
+                                <div className="h-3 w-32 bg-surface-container-low rounded" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* ═══ Pagination ═══ */}
+            <div className="flex justify-center gap-3">
+                <div className="px-4 py-2">
+                    <div className="h-4 w-12 bg-surface-container-low rounded" />
+                </div>
+                <div className="self-center">
+                    <div className="h-4 w-16 bg-surface-container-low rounded" />
+                </div>
+                <div className="px-4 py-2">
+                    <div className="h-4 w-12 bg-surface-container-low rounded" />
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ═══ Pending Tab Skeleton ═══
+function PendingTabSkeleton() {
+    return (
+        <div className="grid gap-3 animate-pulse">
+            {[...Array(3)].map((_, i) => (
+                <div key={i} className="bg-surface-container-lowest border rounded-lg border-outline-variant/40 p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="space-y-3 min-w-0 flex-1">
+                            {/* اسم + إيميل */}
+                            <div>
+                                <div className="h-4 w-32 bg-surface-container-low rounded mb-1" />
+                                <div className="h-3 w-40 bg-surface-container-low rounded" />
+                            </div>
+                            {/* معلومات البنك */}
+                            <div className="bg-surface-container-low p-3 text-xs space-y-1.5">
+                                <div className="h-3 w-48 bg-surface-container-low rounded" />
+                                <div className="h-3 w-56 bg-surface-container-low rounded" />
+                            </div>
+                            {/* التاريخ */}
+                            <div className="flex items-center gap-1">
+                                <div className="w-3 h-3 bg-surface-container-low rounded" />
+                                <div className="h-3 w-20 bg-surface-container-low rounded" />
+                            </div>
+                        </div>
+                        {/* أزرار الإجراءات */}
+                        <div className="flex gap-2 shrink-0">
+                            <div className="h-7 w-16 bg-surface-container-low rounded" />
+                            <div className="h-7 w-14 bg-surface-container-low rounded" />
+                        </div>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 // ═══ Verify Modal ═══
 function VerifyModal({ account, onClose }) {
     const queryClient = useQueryClient();
+    
     const verify = useMutation({
         mutationFn: () => adminService.verifyBankAccount(account._id),
         onSuccess: () => {
@@ -349,55 +506,48 @@ function VerifyModal({ account, onClose }) {
     });
 
     return (
-        <Dialog.Root open={!!account} onOpenChange={(open) => !open && onClose()}>
-            <AnimatePresence>
-                {account && (
-                    <Dialog.Portal forceMount>
-                        <Dialog.Overlay asChild forceMount>
-                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
-                        </Dialog.Overlay>
-                        <Dialog.Content asChild forceMount>
-                            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                                className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-                                <div className="bg-surface-container-lowest w-full max-w-md border border-outline-variant/40 shadow-2xl pointer-events-auto p-5">
-                                    <div className="flex items-center justify-between mb-4">
-                                        <Dialog.Title className="font-display text-lg text-on-surface flex items-center gap-2">
-                                            <CheckCircle2 className="w-4 h-4 text-emerald-600" /> توثيق الحساب البنكي
-                                        </Dialog.Title>
-                                        <Dialog.Close asChild><button className="text-on-surface-variant hover:text-primary"><X className="w-5 h-5" /></button></Dialog.Close>
-                                    </div>
+        <SharedModal
+            open={!!account}
+            onClose={onClose}
+            title="توثيق الحساب البنكي"
+            icon={CheckCircle2}
+            iconColor="text-emerald-600"
+            size="md"
+        >
+            {/* بيانات الحساب */}
+            <div className="bg-surface-container-low p-4 space-y-2 text-sm">
+                <div className="flex justify-between">
+                    <span className="text-on-surface-variant">الفنان</span>
+                    <span className="font-semibold text-on-surface">{account?.user?.name}</span>
+                </div>
+                <div className="flex justify-between">
+                    <span className="text-on-surface-variant">البنك</span>
+                    <span className="font-semibold text-on-surface">{account?.bankName}</span>
+                </div>
+                <div className="flex justify-between">
+                    <span className="text-on-surface-variant">صاحب الحساب</span>
+                    <span className="font-semibold text-on-surface">{account?.accountHolder}</span>
+                </div>
+                <div className="border-t border-outline-variant/20 pt-2">
+                    <p className="text-xs text-on-surface-variant mb-1">IBAN:</p>
+                    <p className="font-mono text-sm text-on-surface" dir="ltr">{account?.iban}</p>
+                </div>
+            </div>
 
-                                    <div className="bg-surface-container-low p-4 space-y-2 text-sm">
-                                        <div className="flex justify-between"><span className="text-on-surface-variant">الفنان</span><span className="font-semibold text-on-surface">{account.user?.name}</span></div>
-                                        <div className="flex justify-between"><span className="text-on-surface-variant">البنك</span><span className="font-semibold text-on-surface">{account.bankName}</span></div>
-                                        <div className="flex justify-between"><span className="text-on-surface-variant">صاحب الحساب</span><span className="font-semibold text-on-surface">{account.accountHolder}</span></div>
-                                        <div className="border-t border-outline-variant/20 pt-2">
-                                            <p className="text-xs text-on-surface-variant mb-1">IBAN:</p>
-                                            <p className="font-mono text-sm text-on-surface" dir="ltr">{account.iban}</p>
-                                        </div>
-                                    </div>
+            {/* ملاحظة */}
+            <div className="bg-emerald-50 border border-emerald-200 p-2.5 mt-3 text-xs text-emerald-800">
+                بعد التوثيق، الفنان يقدر يطلب سحوبات للحساب ده.
+            </div>
 
-                                    <div className="bg-emerald-50 border border-emerald-200 p-2.5 mt-3 text-xs text-emerald-800">
-                                        ✅ بعد التوثيق، الفنان يقدر يطلب سحوبات للحساب ده.
-                                    </div>
-
-                                    <div className="flex gap-3 mt-4">
-                                        <button onClick={onClose} disabled={verify.isPending}
-                                            className="flex-1 py-2.5 text-sm font-semibold text-on-surface-variant border border-outline-variant/40 hover:bg-surface-container-low transition-premium disabled:opacity-40">
-                                            إلغاء
-                                        </button>
-                                        <button onClick={() => verify.mutate()} disabled={verify.isPending}
-                                            className="flex-1 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition-premium disabled:opacity-50">
-                                            {verify.isPending ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : "تأكيد التوثيق"}
-                                        </button>
-                                    </div>
-                                </div>
-                            </motion.div>
-                        </Dialog.Content>
-                    </Dialog.Portal>
-                )}
-            </AnimatePresence>
-        </Dialog.Root>
+            {/* الأزرار */}
+            <ModalActions
+                onClose={onClose}
+                onConfirm={() => verify.mutate()}
+                confirmLabel="تأكيد التوثيق"
+                confirmVariant="success"
+                isLoading={verify.isPending}
+            />
+        </SharedModal>
     );
 }
 
@@ -419,55 +569,40 @@ function RejectModal({ account, onClose }) {
     });
 
     return (
-        <Dialog.Root open={!!account} onOpenChange={(open) => !open && onClose()}>
-            <AnimatePresence>
-                {account && (
-                    <Dialog.Portal forceMount>
-                        <Dialog.Overlay asChild forceMount>
-                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
-                        </Dialog.Overlay>
-                        <Dialog.Content asChild forceMount>
-                            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                                className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-                                <div className="bg-surface-container-lowest w-full max-w-md border border-outline-variant/40 shadow-2xl pointer-events-auto p-5">
-                                    <div className="flex items-center justify-between mb-4">
-                                        <Dialog.Title className="font-display text-lg text-on-surface flex items-center gap-2">
-                                            <XCircle className="w-4 h-4 text-red-600" /> رفض الحساب البنكي
-                                        </Dialog.Title>
-                                        <Dialog.Close asChild><button className="text-on-surface-variant hover:text-primary"><X className="w-5 h-5" /></button></Dialog.Close>
-                                    </div>
+        <SharedModal
+            open={!!account}
+            onClose={onClose}
+            title="رفض الحساب البنكي"
+            icon={XCircle}
+            iconColor="text-red-600"
+            size="md"
+        >
+            {/* اسم الحساب */}
+            <p className="text-sm text-on-surface-variant mb-3">
+                حساب <strong className="text-on-surface">{account?.user?.name}</strong>
+            </p>
 
-                                    <p className="text-sm text-on-surface-variant mb-3">
-                                        حساب <strong className="text-on-surface">{account.user?.name}</strong>
-                                    </p>
+            {/* سبب الرفض */}
+            <label className="text-xs font-semibold text-on-surface-variant block mb-1">
+                سبب الرفض * <span className="text-on-surface-variant/60">(هيظهر للفنان)</span>
+            </label>
+            <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="مثال: اسم صاحب الحساب لا يطابق اسم الفنان..."
+                rows={3}
+                className="w-full p-3 text-sm bg-surface-container-low border border-outline-variant/50 focus:border-primary focus:outline-none resize-none"
+            />
 
-                                    <label className="text-xs font-semibold text-on-surface-variant block mb-1">سبب الرفض * (هيظهر للفنان)</label>
-                                    <textarea
-                                        value={reason}
-                                        onChange={(e) => setReason(e.target.value)}
-                                        placeholder="مثال: اسم صاحب الحساب لا يطابق اسم الفنان..."
-                                        rows={3}
-                                        className="w-full p-3 text-sm bg-surface-container-low border border-outline-variant/50 focus:border-primary focus:outline-none resize-none"
-                                    />
-
-                                    <div className="flex gap-3 mt-4">
-                                        <button onClick={onClose} disabled={reject.isPending}
-                                            className="flex-1 py-2.5 text-sm font-semibold text-on-surface-variant border border-outline-variant/40 hover:bg-surface-container-low transition-premium disabled:opacity-40">
-                                            إلغاء
-                                        </button>
-                                        <button
-                                            onClick={() => reject.mutate()}
-                                            disabled={!reason.trim() || reject.isPending}
-                                            className="flex-1 py-2.5 text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-premium disabled:opacity-50">
-                                            {reject.isPending ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : "تأكيد الرفض"}
-                                        </button>
-                                    </div>
-                                </div>
-                            </motion.div>
-                        </Dialog.Content>
-                    </Dialog.Portal>
-                )}
-            </AnimatePresence>
-        </Dialog.Root>
+            {/* الأزرار */}
+            <ModalActions
+                onClose={onClose}
+                onConfirm={() => reject.mutate()}
+                confirmLabel="تأكيد الرفض "
+                confirmVariant="danger"
+                isLoading={reject.isPending}
+                disabled={!reason.trim()}
+            />
+        </SharedModal>
     );
 }

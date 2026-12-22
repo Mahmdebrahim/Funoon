@@ -27,7 +27,10 @@ const bankSchema = z.object({
     .string()
     .trim()
     .transform((v) => v.toUpperCase().replace(/\s/g, ""))
-    .refine((v) => /^SA\d{22}$/.test(v), "صيغة الآيبان غير صحيحة (SA + 22 رقم)"),
+    .refine(
+      (v) => /^SA\d{22}$/.test(v),
+      "صيغة الآيبان غير صحيحة (SA + 22 رقم)",
+    ),
   bankName: z
     .string()
     .trim()
@@ -116,17 +119,15 @@ export default function BankAccountPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
-      </div>
-    );
+    return <BankAccountSkeleton />;
   }
 
   return (
-    <section className="bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)] p-6 lg:p-8">
+    <section className="bg-[var(--color-surface-container-lowest)] rounded-lg p-6 lg:p-8">
       <div className="mb-6 pb-4 border-b border-[var(--color-outline-variant)]">
-        <h2 className="text-xl font-display text-[var(--color-on-surface)]">الحساب البنكي</h2>
+        <h2 className="text-xl font-display text-[var(--color-on-surface)]">
+          الحساب البنكي
+        </h2>
         <p className="text-sm text-[var(--color-on-surface-variant)] mt-1 font-body">
           بيانات حسابك لاستلام أرباح مبيعات لوحاتك
         </p>
@@ -154,12 +155,14 @@ export default function BankAccountPage() {
       )}
 
       {/* ─── قيد المراجعة (بس لو مفيش رفض) ─── */}
-      {bankAccount && !bankAccount.isVerified && !bankAccount.rejectionReason && (
-        <div className="flex items-center gap-2 mb-6 px-4 py-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm">
-          <AlertCircle className="w-4 h-4" />
-          <span>حسابك قيد المراجعة من قبل الإدارة</span>
-        </div>
-      )}
+      {bankAccount &&
+        !bankAccount.isVerified &&
+        !bankAccount.rejectionReason && (
+          <div className="flex items-center gap-2 mb-6 px-4 py-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+            <AlertCircle className="w-4 h-4" />
+            <span>حسابك قيد المراجعة من قبل الإدارة</span>
+          </div>
+        )}
 
       {/* ─── مرفوض ─── */}
       {bankAccount?.rejectionReason && (
@@ -188,7 +191,9 @@ export default function BankAccountPage() {
             disabled={setBankAccount.isPending}
           />
           {errors.accountHolder && (
-            <p className="text-xs text-[var(--color-error)] mt-1.5">{errors.accountHolder.message}</p>
+            <p className="text-xs text-[var(--color-error)] mt-1.5">
+              {errors.accountHolder.message}
+            </p>
           )}
         </div>
 
@@ -206,7 +211,9 @@ export default function BankAccountPage() {
             disabled={setBankAccount.isPending}
           />
           {errors.iban && (
-            <p className="text-xs text-[var(--color-error)] mt-1.5">{errors.iban.message}</p>
+            <p className="text-xs text-[var(--color-error)] mt-1.5">
+              {errors.iban.message}
+            </p>
           )}
         </div>
 
@@ -228,16 +235,68 @@ export default function BankAccountPage() {
             ))}
           </select>
           {errors.bankName && (
-            <p className="text-xs text-[var(--color-error)] mt-1.5">{errors.bankName.message}</p>
+            <p className="text-xs text-[var(--color-error)] mt-1.5">
+              {errors.bankName.message}
+            </p>
           )}
         </div>
 
         <div className="pt-2">
-          <Button type="submit" variant="primary" size="md" isLoading={setBankAccount.isPending} disabled={setBankAccount.isPending} >
+          <Button
+            type="submit"
+            variant="primary"
+            size="md"
+            isLoading={setBankAccount.isPending}
+            disabled={setBankAccount.isPending}
+          >
             {bankAccount ? "تحديث البيانات" : "حفظ الحساب البنكي"}
           </Button>
         </div>
       </form>
     </section>
   );
+
+  // ═══════════════════════════════════════════════════
+  // Bank Account Skeleton
+  // ═══════════════════════════════════════════════════
+  function BankAccountSkeleton() {
+    return (
+      <section className="bg-[var(--color-surface-container-lowest)] rounded-lg p-6 lg:p-8 animate-pulse">
+        {/* Header */}
+        <div className="mb-6 pb-4 border-b border-[var(--color-outline-variant)]">
+          <div className="h-6 w-32 bg-[var(--color-surface-container)] rounded mb-2" />
+          <div className="h-4 w-64 bg-[var(--color-surface-container)] rounded" />
+        </div>
+
+        {/* Alert placeholder */}
+        <div className="flex items-start gap-3 mb-6 p-4 bg-[var(--color-surface-container-low)]">
+          <div className="w-5 h-5 bg-[var(--color-surface-container)] rounded shrink-0 mt-0.5" />
+          <div className="h-4 w-3/4 bg-[var(--color-surface-container)] rounded" />
+        </div>
+
+        {/* Form */}
+        <div className="space-y-5">
+          {/* Field 1 */}
+          <div className="space-y-2">
+            <div className="h-3 w-32 bg-[var(--color-surface-container)] rounded" />
+            <div className="h-12 w-full bg-[var(--color-surface-container)] rounded" />
+          </div>
+          {/* Field 2 */}
+          <div className="space-y-2">
+            <div className="h-3 w-36 bg-[var(--color-surface-container)] rounded" />
+            <div className="h-12 w-full bg-[var(--color-surface-container)] rounded" />
+          </div>
+          {/* Field 3 (select) */}
+          <div className="space-y-2">
+            <div className="h-3 w-24 bg-[var(--color-surface-container)] rounded" />
+            <div className="h-12 w-full bg-[var(--color-surface-container)] rounded" />
+          </div>
+          {/* Submit button */}
+          <div className="pt-2">
+            <div className="h-11 w-44 bg-[var(--color-surface-container)] rounded" />
+          </div>
+        </div>
+      </section>
+    );
+  }
 }

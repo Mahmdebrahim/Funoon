@@ -1,24 +1,25 @@
 // src/validators/admin.validator.js
 const { body } = require("express-validator");
+const M = require("../utils/messages");
 
 const approveWithdrawalValidator = []; // No body required
 
 const markPaidWithdrawalValidator = [
   body("transferReference")
     .notEmpty()
-    .withMessage("Transfer reference is required")
+    .withMessage(M.validation.transferRefRequired)
     .trim()
     .isLength({ min: 5, max: 100 })
-    .withMessage("Transfer reference must be 5-100 characters"),
+    .withMessage(M.validation.transferRefLength),
 ];
 
 const rejectWithdrawalValidator = [
   body("reason")
     .notEmpty()
-    .withMessage("Rejection reason is required")
+    .withMessage(M.validation.reasonRequired)
     .trim()
     .isLength({ min: 5, max: 500 })
-    .withMessage("Reason must be 5-500 characters"),
+    .withMessage(M.validation.reasonLength),
 ];
 
 module.exports = {

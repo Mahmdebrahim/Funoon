@@ -19,8 +19,16 @@ export const subscriptionsService = {
     const payload = unwrap(await api.get("/subscriptions/my"));
     return payload?.subscription ?? payload;
   },
-
-  // الـ backend بيرجع { paymentUrl, invoiceId, planDetails } → نرجعه كما هو
+  getQuote: async (planId) => {
+    const response = await api.get(`/subscriptions/quote/${planId}`);
+    return response.data;
+  },
+  getCheckoutDetails: async (invoiceId) => {
+    const response = await api.get(
+      `/subscriptions/checkout-details/${invoiceId}`,
+    );
+    return response.data;
+  },
   purchase: async (planId) =>
     unwrap(await api.post("/subscriptions/purchase", { planId })),
 

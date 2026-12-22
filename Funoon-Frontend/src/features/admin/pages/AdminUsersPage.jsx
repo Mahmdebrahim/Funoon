@@ -1,12 +1,11 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import * as Dialog from "@radix-ui/react-dialog";
-import { motion, AnimatePresence } from "framer-motion";
 import {
-    Users, Search, Ban, CheckCircle2, X, Loader2, Wallet, ShoppingBag, ShieldAlert,
+    Users, Search, Ban, CheckCircle2, Wallet, ShoppingBag, ShieldAlert,
 } from "lucide-react";
 import { adminService } from "../services/admin.service";
+import { SharedModal, ModalActions } from "../../../components/SharedModal";
 
 const fmt = (v) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(v || 0);
 
@@ -52,6 +51,20 @@ export default function AdminUsersPage() {
     const users = data?.users || [];
     const pagination = data?.pagination || { total: 0, pages: 0 };
 
+    // ✅ Show skeleton while initial loading
+    if (isLoading && users.length === 0) {
+        return (
+            <div className="space-y-5">
+                {/* Header */}
+                <div>
+                    <div className="h-8 w-48 bg-surface-container-low rounded animate-pulse" />
+                    <div className="h-4 w-96 bg-surface-container-low rounded mt-2 animate-pulse" />
+                </div>
+                <LoadingState />
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-5">
             <div>
@@ -68,7 +81,7 @@ export default function AdminUsersPage() {
                         <button
                             key={t.value}
                             onClick={() => { setTab(t.value); setPage(1); }}
-                            className={`px-4 py-1.5 text-xs font-body font-semibold border transition-premium ${tab === t.value
+                            className={`cursor-pointer px-4 py-1.5 text-xs font-body font-semibold border transition-premium ${tab === t.value
                                     ? t.value === "banned"
                                         ? "bg-red-600 text-white border-red-600"
                                         : "bg-primary text-white border-primary"
@@ -91,7 +104,7 @@ export default function AdminUsersPage() {
             </div>
 
             {/* Table */}
-            <div className="bg-surface-container-lowest border border-outline-variant/40 overflow-x-auto">
+            <div className="bg-surface-container-lowest border rounded-lg border-outline-variant/40 overflow-x-auto">
                 <table className="w-full text-sm min-w-[860px]">
                     <thead>
                         <tr className="text-right text-[10px] font-body font-semibold uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/30 bg-surface-container-low/50">
@@ -104,9 +117,6 @@ export default function AdminUsersPage() {
                         </tr>
                     </thead>
                     <tbody>
-                        {isLoading && (
-                            <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant">جاري التحميل...</td></tr>
-                        )}
                         {!isLoading && users.length === 0 && (
                             <tr>
                                 <td colSpan={6} className="p-12 text-center">
@@ -120,6 +130,7 @@ export default function AdminUsersPage() {
                                 <td className="p-3">
                                     <p className="text-on-surface font-medium">{u.name}</p>
                                     <p className="text-xs text-on-surface-variant">{u.email}</p>
+                                    <p className="text-xs text-on-surface-variant">{u.phone}</p>
                                     <p className="text-[10px] text-on-surface-variant/60 mt-0.5">
                                         انضم: {new Date(u.createdAt).toLocaleDateString("ar-EG")}
                                     </p>
@@ -156,7 +167,7 @@ export default function AdminUsersPage() {
                                     {u.isBanned ? (
                                         <div>
                                             <span className="px-2 py-0.5 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200">
-                                                محظور 🔒
+                                                محظور
                                             </span>
                                             {u.banReason && (
                                                 <p className="text-[10px] text-red-600 mt-1 max-w-[140px] truncate" title={u.banReason}>
@@ -204,13 +215,103 @@ export default function AdminUsersPage() {
     );
 }
 
+// ═══ Loading Skeleton ═══
+function LoadingState() {
+    return (
+        <div className="space-y-5 animate-pulse">
+            {/* ═══ Tabs + Search ═══ */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* 4 Tabs */}
+                <div className="flex gap-1 flex-wrap">
+                    {[...Array(4)].map((_, i) => (
+                        <div key={i} className="px-4 py-1.5 bg-surface-container-lowest border border-outline-variant/40 rounded">
+                            <div className="h-4 w-16 bg-surface-container-low rounded" />
+                        </div>
+                    ))}
+                </div>
+                {/* Search Input */}
+                <div className="relative">
+                    <div className="pr-9 pl-3 py-2 w-56 bg-surface-container-lowest border border-outline-variant/40 rounded">
+                        <div className="h-4 w-36 bg-surface-container-low rounded" />
+                    </div>
+                </div>
+            </div>
+
+            {/* ═══ Table ═══ */}
+            <div className="bg-surface-container-lowest border rounded-lg border-outline-variant/40 overflow-x-auto">
+                <div className="w-full min-w-[860px]">
+                    {/* Table Header */}
+                    <div className="flex border-b border-outline-variant/30 bg-surface-container-low/50">
+                        {["المستخدم", "الدور", "النشاط", "المحفظة", "الحالة", "إجراء"].map((label, i) => (
+                            <div key={i} className="flex-1 p-3">
+                                <div className="h-3 w-14 bg-surface-container-low rounded" />
+                            </div>
+                        ))}
+                    </div>
+                    {/* Table Rows */}
+                    {[...Array(10)].map((_, i) => (
+                        <div key={i} className="flex border-b border-outline-variant/20 last:border-0">
+                            {/* المستخدم: اسم + إيميل + تاريخ */}
+                            <div className="flex-1 p-3 space-y-1.5">
+                                <div className="h-4 w-32 bg-surface-container-low rounded" />
+                                <div className="h-3 w-40 bg-surface-container-low rounded" />
+                                <div className="h-2.5 w-24 bg-surface-container-low rounded" />
+                            </div>
+                            {/* الدور: badge */}
+                            <div className="flex-1 p-3">
+                                <div className="h-5 w-16 bg-surface-container-low rounded" />
+                            </div>
+                            {/* النشاط */}
+                            <div className="flex-1 p-3">
+                                <div className="flex items-center gap-1.5">
+                                    <div className="w-3 h-3 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-16 bg-surface-container-low rounded" />
+                                </div>
+                            </div>
+                            {/* المحفظة */}
+                            <div className="flex-1 p-3">
+                                <div className="flex items-center gap-1.5">
+                                    <div className="w-3 h-3 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-10 bg-surface-container-low rounded" />
+                                    <div className="h-3 w-14 bg-surface-container-low rounded" />
+                                </div>
+                            </div>
+                            {/* الحالة: badge */}
+                            <div className="flex-1 p-3">
+                                <div className="h-5 w-20 bg-surface-container-low rounded" />
+                            </div>
+                            {/* إجراء: زرار */}
+                            <div className="flex-1 p-3">
+                                <div className="h-7 w-20 bg-surface-container-low rounded" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* ═══ Pagination ═══ */}
+            <div className="flex justify-center gap-3">
+                <div className="px-4 py-2">
+                    <div className="h-4 w-12 bg-surface-container-low rounded" />
+                </div>
+                <div className="self-center">
+                    <div className="h-4 w-16 bg-surface-container-low rounded" />
+                </div>
+                <div className="px-4 py-2">
+                    <div className="h-4 w-12 bg-surface-container-low rounded" />
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // ═══ Unban Button ═══
 function UnbanButton({ user }) {
     const queryClient = useQueryClient();
     const unban = useMutation({
         mutationFn: () => adminService.unbanUser(user._id),
         onSuccess: () => {
-            toast.success("تم فك الحظر ✅ — اللوحات رجعت ظاهرة");
+            toast.success("تم فك الحظر — اللوحات رجعت ظاهرة");
             queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
         },
         onError: (e) => toast.error(e?.response?.data?.message || e.message),
@@ -246,59 +347,50 @@ function BanModal({ user, onClose }) {
     });
 
     return (
-        <Dialog.Root open={!!user} onOpenChange={(open) => !open && onClose()}>
-            <AnimatePresence>
-                {user && (
-                    <Dialog.Portal forceMount>
-                        <Dialog.Overlay asChild forceMount>
-                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
-                        </Dialog.Overlay>
-                        <Dialog.Content asChild forceMount>
-                            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                                className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-                                <div className="bg-surface-container-lowest w-full max-w-md border border-outline-variant/40 shadow-2xl pointer-events-auto p-5">
-                                    <div className="flex items-center justify-between mb-4">
-                                        <Dialog.Title className="font-display text-lg text-on-surface flex items-center gap-2">
-                                            <ShieldAlert className="w-4 h-4 text-red-600" /> حظر المستخدم
-                                        </Dialog.Title>
-                                        <Dialog.Close asChild><button className="text-on-surface-variant hover:text-primary"><X className="w-5 h-5" /></button></Dialog.Close>
-                                    </div>
+        <SharedModal
+            open={!!user}
+            onClose={onClose}
+            title="حظر المستخدم"
+            icon={ShieldAlert}
+            iconColor="text-red-600"
+            size="md"
+        >
+            {/* معلومات المستخدم */}
+            <p className="text-sm text-on-surface-variant mb-3">
+                <strong className="text-on-surface">{user?.name}</strong> · {ROLE_META[user?.role]?.label}
+            </p>
 
-                                    <p className="text-sm text-on-surface-variant mb-3">
-                                        <strong className="text-on-surface">{user?.name}</strong> · {ROLE_META[user?.role]?.label}
-                                    </p>
+            {/* سبب الحظر */}
+            <label className="text-xs font-semibold text-on-surface-variant block mb-1">
+                سبب الحظر * <span className="text-on-surface-variant/60">(هيظهر للمستخدم)</span>
+            </label>
+            <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="مثال: سرقة أعمال فنية، احتيال، إساءة..."
+                rows={3}
+                className="w-full p-3 text-sm bg-surface-container-low border border-outline-variant/50 focus:border-primary focus:outline-none resize-none"
+            />
 
-                                    <label className="text-xs font-semibold text-on-surface-variant block mb-1">سبب الحظر *</label>
-                                    <textarea
-                                        value={reason}
-                                        onChange={(e) => setReason(e.target.value)}
-                                        placeholder="مثال: سرقة أعمال فنية، احتيال، إساءة..."
-                                        rows={3}
-                                        className="w-full p-3 text-sm bg-surface-container-low border border-outline-variant/50 focus:border-primary focus:outline-none resize-none"
-                                    />
+            {/* تحذير للفنانين */}
+            {user?.role === "artist" && (
+                <div className="bg-red-50 border border-red-200 p-2.5 mt-3 text-xs text-red-800 space-y-1">
+                    <p>عند الحظر:</p>
+                    <p>• لوحاته هتختفي فوراً</p>
+                    <p>• محفظته هتتجمد</p>
+                    <p>• سحوباته المعلقة هتتلغى وترجع للمحفظة</p>
+                </div>
+            )}
 
-                                    {user?.role === "artist" && (
-                                        <div className="bg-red-50 border border-red-200 p-2.5 mt-3 text-xs text-red-800 space-y-1">
-                                            <p>⚠️ عند الحظر:</p>
-                                            <p>• لوحاته هتختفي فوراً</p>
-                                            <p>• محفظته هتتجمد</p>
-                                            <p>• سحوباته المعلقة هتتلغى وترجع للمحفظة</p>
-                                        </div>
-                                    )}
-
-                                    <button
-                                        onClick={() => ban.mutate()}
-                                        disabled={!reason.trim() || ban.isPending}
-                                        className="mt-4 w-full py-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-sm font-semibold"
-                                    >
-                                        {ban.isPending ? "جاري الحظر..." : "تأكيد الحظر 🔒"}
-                                    </button>
-                                </div>
-                            </motion.div>
-                        </Dialog.Content>
-                    </Dialog.Portal>
-                )}
-            </AnimatePresence>
-        </Dialog.Root>
+            {/* الأزرار */}
+            <ModalActions
+                onClose={onClose}
+                onConfirm={() => ban.mutate()}
+                confirmLabel="تأكيد الحظر "
+                confirmVariant="danger"
+                isLoading={ban.isPending}
+                disabled={!reason.trim()}
+            />
+        </SharedModal>
     );
 }

@@ -45,7 +45,7 @@ export const PLANS = [
     price: 599,
     tagline: "للفنانين المحترفين",
     popular: false,
-    highlights: ["لوحات ∞", "عمولة 10%", "شحن مجاني + badge موثق"],
+    highlights: ["لوحات ∞", "عمولة 10%", "شحن مجاني + شارة vip"],
     features: [
       { text: "عرض لوحات بدون حد أقصى", included: true },
       { text: "عمولة 10% فقط — الأقل على المنصة", included: true },

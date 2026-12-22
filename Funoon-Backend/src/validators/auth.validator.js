@@ -1,69 +1,70 @@
 const { body } = require('express-validator');
+const M = require('../utils/messages');
 
 const registerValidator = [
   body("name")
     .trim()
     .notEmpty()
-    .withMessage("Name is required")
+    .withMessage(M.validation.nameRequired)
     .isLength({ max: 50 })
-    .withMessage("Name cannot exceed 50 characters"),
+    .withMessage(M.validation.nameTooLong(50)),
   body("email")
     .trim()
     .notEmpty()
-    .withMessage("Email is required")
+    .withMessage(M.validation.emailRequired)
     .isEmail()
-    .withMessage("Please enter a valid email address")
+    .withMessage(M.validation.emailInvalid)
     .normalizeEmail(),
   body("password")
     .notEmpty()
-    .withMessage("كلمة المرور مطلوبة")
+    .withMessage(M.validation.passwordRequired)
     .isLength({ min: 8 })
-    .withMessage("كلمة المرور 8 حروف على الأقل")
+    .withMessage(M.validation.passwordMinLength(8))
     .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .withMessage("كلمة المرور لازم تحتوي على حرف كبير وصغير ورقم"),
+    .withMessage(M.validation.passwordComplexity),
   body("phone")
     .optional({ checkFalsy: true })
     .trim()
     .matches(/^[0-9+\s-]{7,15}$/)
-    .withMessage("Please enter a valid phone number (7 to 15 digits)"),
+    .withMessage(M.validation.phoneInvalid),
   body("role")
     .optional()
     .isIn(["buyer", "artist"])
-    .withMessage('Role must be either "buyer" or "artist"'),
+    .withMessage(M.validation.roleInvalid),
   body("termsAccepted")
     .custom((value) => value === true || value === "true")
-    .withMessage("يجب الموافقة على الشروط والأحكام"),
+    .withMessage(M.validation.termsRequired),
 ];
 
 const loginValidator = [
   body('email')
     .trim()
     .notEmpty()
-    .withMessage('Email is required')
+    .withMessage(M.validation.emailRequired)
     .isEmail()
-    .withMessage('Please enter a valid email address')
+    .withMessage(M.validation.emailInvalid)
     .normalizeEmail(),
   body('password')
     .notEmpty()
-    .withMessage('Password is required'),
+    .withMessage(M.validation.passwordRequired),
 ];
 
 const forgotPasswordValidator = [
   body('email')
     .trim()
     .notEmpty()
-    .withMessage('Email is required')
+    .withMessage(M.validation.emailRequired)
     .isEmail()
-    .withMessage('Please enter a valid email address')
+    .withMessage(M.validation.emailInvalid)
     .normalizeEmail(),
 ];
 
 const resetPasswordValidator = [
   body('password')
     .notEmpty()
-    .withMessage('Password is required')
+    .withMessage(M.validation.passwordRequired)
     .isLength({ min: 8 })
-    .withMessage('Password must be at least 8 characters long'),
+    .withMessage(M.validation.passwordMinLength(8)),
 ];
 
 const updateProfileValidator = [
@@ -71,19 +72,19 @@ const updateProfileValidator = [
     .optional()
     .trim()
     .notEmpty()
-    .withMessage('Name cannot be empty')
+    .withMessage(M.validation.nameNotEmpty)
     .isLength({ max: 50 })
-    .withMessage('Name cannot exceed 50 characters'),
+    .withMessage(M.validation.nameTooLong(50)),
   body('phone')
     .optional({ checkFalsy: true })
     .trim()
     .matches(/^[0-9+\s-]{7,15}$/)
-    .withMessage('Please enter a valid phone number'),
+    .withMessage(M.validation.phoneInvalid),
   body('bio')
     .optional()
     .trim()
     .isLength({ max: 500 })
-    .withMessage('Bio cannot exceed 500 characters'),
+    .withMessage(M.validation.bioTooLong(500)),
   body('address.street').optional().trim(),
   body('address.city').optional().trim(),
   body('address.district').optional().trim(),
@@ -94,24 +95,24 @@ const verifyEmailValidator = [
   body("userId")
     .trim()
     .notEmpty()
-    .withMessage("معرّف المستخدم مطلوب")
+    .withMessage(M.validation.userIdRequired)
     .isMongoId()
-    .withMessage("معرّف المستخدم غير صحيح"),
+    .withMessage(M.validation.userIdInvalid),
   body("otp")
     .trim()
     .notEmpty()
-    .withMessage("رمز التأكيد مطلوب")
+    .withMessage(M.validation.otpRequired)
     .matches(/^[0-9]{6}$/)
-    .withMessage("رمز التأكيد لازم يكون 6 أرقام"),
+    .withMessage(M.validation.otpDigits),
 ];
 
 const resendOtpValidator = [
   body("userId")
     .trim()
     .notEmpty()
-    .withMessage("معرّف المستخدم مطلوب")
+    .withMessage(M.validation.userIdRequired)
     .isMongoId()
-    .withMessage("معرّف المستخدم غير صحيح"),
+    .withMessage(M.validation.userIdInvalid),
 ];
 
 module.exports = {

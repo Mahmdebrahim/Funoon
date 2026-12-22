@@ -1,25 +1,26 @@
 const { body } = require('express-validator');
+const M = require('../utils/messages');
 
 const checkoutValidator = [
   body('shippingAddress')
     .notEmpty()
-    .withMessage('Shipping address is required'),
+    .withMessage(M.validation.shippingAddressRequired),
   body('shippingAddress.street')
     .trim()
     .notEmpty()
-    .withMessage('Street name is required'),
+    .withMessage(M.validation.streetRequired),
   body('shippingAddress.city')
     .trim()
     .notEmpty()
-    .withMessage('City is required'),
+    .withMessage(M.validation.cityRequired),
   body('shippingAddress.district')
     .trim()
     .notEmpty()
-    .withMessage('District is required'),
+    .withMessage(M.validation.districtRequired),
   body('shippingAddress.zipCode')
     .trim()
     .notEmpty()
-    .withMessage('Zip code is required'),
+    .withMessage(M.validation.zipCodeRequired),
 ];
 
 module.exports = {

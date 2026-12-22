@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { dashboardService } from "../services/dashboard.service";
 import { artworksService } from "../../artworks/services/artworks.service";
-
+import { profileService } from "../../profile/services/profile.service";
 // ═══════════════════════════════════════════════════
 // Queries
 // ═══════════════════════════════════════════════════
@@ -63,7 +63,6 @@ export function useSubscriptionPayments() {
   });
 }
 
-
 export const useArtistAnalytics = (days = 30) => {
   return useQuery({
     queryKey: ["artistAnalytics", days],
@@ -92,7 +91,7 @@ export function useCreateArtwork() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["myArtworks"] });
       queryClient.invalidateQueries({ queryKey: ["dashboardStats"] });
-      toast.success("تم إضافة اللوحة بنجاح 🎨");
+      toast.success("تم إضافة اللوحة بنجاح");
     },
     onError: (error) => {
       toast.error(error?.message || "فشل إضافة اللوحة");
@@ -167,19 +166,80 @@ export function useRequestWithdrawal() {
 // Mutations — Shipping
 // ═══════════════════════════════════════════════════
 
+// export function useCreateShipment() {
+//   const queryClient = useQueryClient();
+//   return useMutation({
+//     mutationFn: dashboardService.createShipment,
+//     onSuccess: () => {
+//       queryClient.invalidateQueries({ queryKey: ["artistOrders"] });
+//       queryClient.invalidateQueries({ queryKey: ["dashboardStats"] });
+//       toast.success("تم إنشاء الشحنة بنجاح 🚚");
+//     },
+//     onError: (error) => {
+//       toast.error(error?.message || "فشل إنشاء الشحنة");
+//     },
+//   });
+// }
+
+// ═══════════════════════════════════════════════════
+// Mutations — Shipping (Two-Step)
+// ═══════════════════════════════════════════════════
+
+// Step 1: Create OTO order
+export function useCreateOtoOrder() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: dashboardService.createOtoOrder,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["artistSales"] });
+            queryClient.invalidateQueries({ queryKey: ["dashboardStats"] });
+            toast.success("تم إنشاء طلب الشحن — يمكنك الآن إنشاء الشحنة");
+        },
+        onError: (error) => {
+            toast.error(error?.message || "فشل إنشاء طلب الشحن");
+        },
+    });
+}
+
+// Step 2: Create shipment
 export function useCreateShipment() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: dashboardService.createShipment,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["artistOrders"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboardStats"] });
-      toast.success("تم إنشاء الشحنة بنجاح 🚚");
-    },
-    onError: (error) => {
-      toast.error(error?.message || "فشل إنشاء الشحنة");
-    },
-  });
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: dashboardService.createShipment,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["artistSales"] });
+            queryClient.invalidateQueries({ queryKey: ["dashboardStats"] });
+            toast.success("تم إنشاء الشحنة بنجاح 🚚");
+        },
+        onError: (error) => {
+            toast.error(error?.message || "فشل إنشاء الشحنة");
+        },
+    });
+}
+
+// Refresh tracking data (بدل الـ refetch العادي)
+export function useRefreshTracking() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (orderId) => {
+            // نجيب tracking + awb معاً
+            const [tracking, awb] = await Promise.allSettled([
+                dashboardService.trackShipment(orderId),
+                dashboardService.getAWB(orderId),
+            ]);
+            return {
+                tracking: tracking.status === "fulfilled" ? tracking.value : null,
+                awb: awb.status === "fulfilled" ? awb.value : null,
+            };
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["artistSales"] });
+            toast.success("تم تحديث بيانات الشحن");
+        },
+        onError: (error) => {
+            toast.error(error?.message || "تعذر تحديث البيانات");
+        },
+    });
 }
 
 export function useTrackShipment(orderId, enabled = false) {
@@ -199,10 +259,15 @@ export function useFeatureArtwork() {
       queryClient.invalidateQueries({ queryKey: ["myArtworks"] });
       queryClient.invalidateQueries({ queryKey: ["featuredArtworks"] });
       queryClient.invalidateQueries({ queryKey: ["artworks"] });
-      toast.success(data?.message || "تم تمييز اللوحة بنجاح ✨ (تم إلغاء تمييز اللوحة السابقة إن وجدت)");
+      toast.success(
+        data?.message ||
+          "تم تمييز اللوحة بنجاح (تم إلغاء تمييز اللوحة السابقة إن وجدت)",
+      );
     },
     onError: (error) => {
-      toast.error(error?.response?.data?.message || error?.message || "فشل تمييز اللوحة");
+      toast.error(
+        error?.response?.data?.message || error?.message || "فشل تمييز اللوحة",
+      );
     },
   });
 }
@@ -218,7 +283,28 @@ export function useUnfeatureArtwork() {
       toast.success("تم إلغاء تمييز اللوحة بنجاح");
     },
     onError: (error) => {
-      toast.error(error?.response?.data?.message || error?.message || "فشل إلغاء التمييز");
+      toast.error(
+        error?.response?.data?.message || error?.message || "فشل إلغاء التمييز",
+      );
     },
+  });
+}
+
+// @desc    Get user's shipping address
+// export const useGetMyAddress = () =>
+//   useQuery({
+//     queryKey: ["myAddress"],
+//     queryFn: async () => {
+//       const res = await api.get("/users/address");
+//       return res;
+//     },
+//     staleTime: 60_000,
+//   });
+
+export function useGetMyAddress() {
+  return useQuery({
+    queryKey: ["address"],
+    queryFn: profileService.getAddress,
+    staleTime: 2 * 60 * 1000,
   });
 }

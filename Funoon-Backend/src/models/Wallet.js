@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const M = require("../utils/messages");
 
 const walletSchema = new mongoose.Schema(
   {
@@ -29,10 +30,9 @@ walletSchema.methods.creditPending = async function (amount, session) {
 };
 
 // خصم من الـ pending (عكس creditPending) — عند الـ refund
-// خصم من الـ pending (عكس creditPending) — عند الـ refund
 walletSchema.methods.debitPending = async function (amount, session) {
   if (this.balance.pending < amount) {
-    throw new Error("Insufficient pending balance for refund");
+    throw new Error(M.wallet.insufficientPendingForRefund);
   }
   this.balance.pending -= amount;
   this.totalEarned = Math.max(0, this.totalEarned - amount); // ✅ عكس creditPending
@@ -42,7 +42,7 @@ walletSchema.methods.debitPending = async function (amount, session) {
 // Release pending to available when delivery is confirmed
 walletSchema.methods.releaseToAvailable = async function (amount, session) {
   if (this.balance.pending < amount) {
-    throw new Error("Insufficient pending balance to release");
+    throw new Error(M.wallet.insufficientPendingToRelease);
   }
   this.balance.pending = Math.max(0, this.balance.pending - amount);
   this.balance.available += amount;
@@ -52,7 +52,7 @@ walletSchema.methods.releaseToAvailable = async function (amount, session) {
 // Debit available when withdrawal is requested
 walletSchema.methods.debitAvailable = async function (amount, session) {
   if (this.balance.available < amount) {
-    throw new Error("Insufficient available balance");
+    throw new Error(M.wallet.insufficientBalance);
   }
   this.balance.available = Math.max(0, this.balance.available - amount);
   this.totalWithdrawn += amount;

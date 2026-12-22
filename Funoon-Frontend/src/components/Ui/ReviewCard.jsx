@@ -25,7 +25,7 @@ export default function ReviewCard({ review, isAdmin = false, onHide, onUnhide }
 
   return (
     <div
-      className={`relative p-5 shadow-sm transition-all duration-300 ${
+      className={`relative p-5 shadow-sm rounded-lg transition-all duration-300 ${
         isHidden
           ? "bg-red-500/5 border border-red-500/30 opacity-75"
           : "bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)]/40 hover:border-[var(--color-outline-variant)]/80"

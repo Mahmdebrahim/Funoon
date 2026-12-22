@@ -1,5 +1,6 @@
 // src/models/Order.js
 const mongoose = require("mongoose");
+const M = require("../utils/messages");
 
 const addressSnapshotSchema = new mongoose.Schema(
   {
@@ -91,7 +92,7 @@ const orderSchema = new mongoose.Schema(
       required: true,
       validate: {
         validator: (v) => v.length > 0,
-        message: "Order must have at least one item",
+        message: M.validation.orderMustHaveItems,
       },
     },
 
@@ -106,6 +107,7 @@ const orderSchema = new mongoose.Schema(
         "COMPLETED",
         "CANCELLED",
         "DISPUTED",
+        "RETURNED",
         "REFUNDED",
       ],
       default: "PENDING_PAYMENT",
@@ -161,6 +163,7 @@ const orderSchema = new mongoose.Schema(
       otoListId: { type: String },
       otoShipmentId: { type: String },
 
+      shipmentCreatedAt: { type: Date },
       shippedAt: { type: Date },
       deliveredAt: { type: Date },
       estimatedDelivery: { type: Date },
@@ -185,7 +188,7 @@ const orderSchema = new mongoose.Schema(
     cancellationReason: {
       type: String,
       trim: true,
-      maxlength: [500, "Cancellation reason is too long"],
+      maxlength: [500, M.validation.cancellationReasonTooLong],
     },
     cancelledBy: {
       type: String,
@@ -193,9 +196,12 @@ const orderSchema = new mongoose.Schema(
     },
     refundStatus: {
       type: String,
-      enum: ["NONE", "PENDING", "COMPLETED", "FAILED"],
+      enum: ["NONE", "PENDING", "COMPLETED", "REFUNDED", "FAILED"],
       default: "NONE",
     },
+    refundedAt: { type: Date },
+    refundedAmount: { type: Number },
+    refundPaymentId: { type: String },
     refundRequestedAt: {
       type: Date,
     },
@@ -221,12 +227,43 @@ const orderSchema = new mongoose.Schema(
 
 // ── Indexes ───────────────────────────────────────────
 orderSchema.index({ buyer: 1, status: 1 });
+orderSchema.index({ buyer: 1, createdAt: -1 });
 orderSchema.index({ artist: 1, status: 1 });
 orderSchema.index({
   status: 1,
   "shipping.shippedAt": 1,
 });
+orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ onHold: 1, fundsReleased: 1, updatedAt: -1 });
+orderSchema.index({
+  status: 1,
+  onHold: 1,
+  fundsReleased: 1,
+  "shipping.deliveredAt": 1,
+});
+orderSchema.index({ status: 1, cancellationReason: 1 });
 orderSchema.index({ "payment.paymentId": 1 });
+orderSchema.index({ "payment.invoiceId": 1 });
+orderSchema.index({ "items.artwork": 1, status: 1 });
 orderSchema.index({ createdAt: -1 });
+
+// TTL index — بيحذف تلقائياً الطلبات الملغاة قبل الدفع بعد 90 يوم
+// orderSchema.index(
+//   { cancelledAt: 1 },
+//   {
+//     expireAfterSeconds: 90 * 24 * 60 * 60, // 90 يوم
+//     partialFilterExpression: {
+//       status: "CANCELLED",
+//       "payment.paidAt": { $exists: false },
+//       cancellationReason: {
+//         $in: [
+//           "expired_pending_order",
+//           "user_abandoned",
+//           "superseded_by_new_checkout",
+//         ],
+//       },
+//     },
+//   },
+// );
 
 module.exports = mongoose.model("Order", orderSchema);

@@ -5,12 +5,12 @@ const profileViewSchema = new mongoose.Schema(
   {
     profile: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User", // ✅ بروفايل المستخدم (الفنان)
+      ref: "User",
       required: true,
     },
     user: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User", // الزائر (لو مسجل دخول)
+      ref: "User", 
     },
     ipAddress: {
       type: String,

@@ -1,15 +1,10 @@
 // server.js
 const dotenv = require("dotenv");
-
-// Load environment variables FIRST
 dotenv.config();
-
 const app = require("./src/app");
 const { connectDB } = require("./src/config");
-require("./src/jobs/fundsRelease.job").startFundsReleaseJob();
-require("./src/jobs/expiredOrdersCleanup.job").startExpiredOrdersCleanupJob();
-require("./src/jobs/subscriptionExpiry.job").startSubscriptionExpiringJob();
 const logger = require("./src/utils/logger");
+const mongoose = require("mongoose");
 
 // ─── Handle Uncaught Exceptions ──────────────────────────────────────────────
 process.on("uncaughtException", (err) => {
@@ -23,8 +18,12 @@ const startServer = async () => {
   try {
     // Connect to MongoDB
     await connectDB();
+    require("./src/jobs/fundsRelease.job").startFundsReleaseJob();
+    require("./src/jobs/expiredOrdersCleanup.job").startExpiredOrdersCleanupJob();
+    require("./src/jobs/subscriptionExpiryReminder.job").startSubscriptionExpiringJob();
+    require("./src/jobs/subscriptionExpiry.job").startSubscriptionExpiryJob();
+    require("./src/jobs/cleanupExpiredSubscriptionPayments.job").startSubscriptionCleanupJob();
 
-    // Start server
     const PORT = process.env.PORT || 5000;
     const server = app.listen(PORT, () => {
       logger.info(` Server running on port ${PORT}`);
@@ -57,6 +56,15 @@ const startServer = async () => {
         process.exit(0);
       });
     });
+
+    // if (process.env.NODE_ENV === "development") {
+    //   mongoose.set("debug", (collectionName, method, query, doc) => {
+    //     logger.debug(
+    //       `🔍 MONGO: ${collectionName}.${method}`,
+    //       JSON.stringify(query).substring(0, 200),
+    //     );
+    //   });
+    // }
   } catch (error) {
     logger.error("Failed to start server:", error);
     process.exit(1);

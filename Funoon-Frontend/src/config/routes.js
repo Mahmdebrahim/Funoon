@@ -58,4 +58,5 @@ export const ROUTES = {
   ADMIN_USERS: "/admin/users",
   ADMIN_FINANCE: "/admin/finance",
   ADMIN_AUDIT_LOGS: "/admin/audit-logs",
+  ADMIN_SUPPORT: "admin/support"
 };

@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const M = require("../utils/messages");
 
 const dimensionsSchema = new mongoose.Schema(
   {
@@ -13,21 +14,21 @@ const artworkSchema = new mongoose.Schema(
   {
     title: {
       type: String,
-      required: [true, "Title is required"],
+      required: [true, M.validation.titleRequired],
       trim: true,
-      maxlength: [100, "Title cannot exceed 100 characters"],
+      maxlength: [100, M.validation.titleTooLong(100)],
     },
     description: {
       type: String,
-      required: [true, "Description is required"],
+      required: [true, M.validation.descriptionRequired],
       trim: true,
-      maxlength: [2000, "Description cannot exceed 2000 characters"],
+      maxlength: [2000, M.validation.descriptionTooLong(2000)],
     },
     price: {
       type: Number,
-      required: [true, "Price is required"],
-      min: [1, "Price must be at least 1 SAR"],
-      max: [5000, "Price cannot exceed 5000 SAR in current launch phase"],
+      required: [true, M.validation.priceRequired],
+      min: [1, M.validation.priceRange],
+      max: [5000, M.validation.priceRange],
     },
     images: [
       {
@@ -45,13 +46,13 @@ const artworkSchema = new mongoose.Schema(
     },
     dimensions: {
       type: dimensionsSchema,
-      required: [true, "Dimensions are required"],
+      required: [true, M.validation.dimensionsRequired],
     },
     // Weight in KG
     weight: {
       type: Number,
-      required: [true, "Weight is required"],
-      min: [0.1, "Weight must be at least 0.1 KG"],
+      required: [true, M.validation.weightRequired],
+      min: [0.1, M.validation.weightMin],
     },
     shippingType: {
       type: String,
@@ -60,6 +61,7 @@ const artworkSchema = new mongoose.Schema(
     },
     isSold: { type: Boolean, default: false, index: true },
     isActive: { type: Boolean, default: true, index: true },
+    hiddenByBan: { type: Boolean, default: false },
     viewsCount: { type: Number, default: 0, min: 0 },
     favoritesCount: { type: Number, default: 0, min: 0 },
     category: {
@@ -160,13 +162,24 @@ const artworkSchema = new mongoose.Schema(
 );
 
 artworkSchema.index({ artist: 1, isActive: 1 });
+artworkSchema.index({ artist: 1, createdAt: -1 });
+artworkSchema.index({ artist: 1, approvalStatus: 1 });
+artworkSchema.index({ approvalStatus: 1, createdAt: -1 });
 artworkSchema.index({ isSold: 1, isActive: 1 });
 artworkSchema.index({ category: 1 });
 artworkSchema.index({ paintType: 1 });
 artworkSchema.index({ price: 1 });
 artworkSchema.index({ createdAt: -1 });
 artworkSchema.index({ tags: 1 });
-artworkSchema.index({ isFeatured: 1, featuredAt: -1 }); // featured artworks sort
+artworkSchema.index({ isFeatured: 1, featuredAt: -1 }); 
+artworkSchema.index({ reservedBy: 1, reservedUntil: 1 });
+artworkSchema.index({ reservedUntil: 1 }); 
+artworkSchema.index({
+  isActive: 1,
+  isSold: 1,
+  approvalStatus: 1,
+  createdAt: -1,
+});
 
 // Auto-calculate shipping type and cover image before save
 artworkSchema.pre("save", function (next) {
@@ -185,6 +198,3 @@ artworkSchema.pre("save", function (next) {
 });
 
 module.exports = mongoose.model("Artwork", artworkSchema);
-
-
-

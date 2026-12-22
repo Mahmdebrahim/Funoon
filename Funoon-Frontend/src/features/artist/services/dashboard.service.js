@@ -51,7 +51,9 @@ export const dashboardService = {
   },
 
   getArtworksAnalytics: async (days = 30) => {
-    const response = await api.get(`/artists/my/artworks-analytics?days=${days}`);
+    const response = await api.get(
+      `/artists/my/artworks-analytics?days=${days}`,
+    );
     return unwrap(response);
   },
 
@@ -89,8 +91,22 @@ export const dashboardService = {
     return unwrap(response);
   },
 
-  createShipment: async (payload) => {
-    const response = await api.post("/shipping/create", payload);
+  // createShipment: async (payload) => {
+  //   const response = await api.post("/shipping/create", payload);
+  //   return unwrap(response);
+  // },
+
+  // ─── Shipping (Two-Step Flow) ───
+
+  // Step 1: Create OTO order فقط (بدون shipment)
+  createOtoOrder: async (orderId) => {
+    const response = await api.post(`/shipping/${orderId}/create-oto-order`);
+    return unwrap(response);
+  },
+
+  // Step 2: Create shipment (على OTO order موجود)
+  createShipment: async (orderId) => {
+    const response = await api.post(`/shipping/${orderId}/create-shipment`);
     return unwrap(response);
   },
 

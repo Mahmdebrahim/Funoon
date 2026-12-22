@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Sparkles, ChevronRight, ChevronLeft, Loader2, Star } from "lucide-react";
+import { ChevronRight, ChevronLeft, Star } from "lucide-react";
 import { artworksService } from "../services/artworks.service";
 import ArtworkCard from "../../../components/Ui/ArtworkCard";
 import Button from "../../../components/Ui/Button";
@@ -26,8 +26,7 @@ export default function FeaturedArtworksPage() {
         {/* ═══ Header Section ═══ */}
         <div className="text-center max-w-2xl mx-auto mb-12 lg:mb-16">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#C5A880]/15 border border-[#C5A880]/30 text-[#C5A880] text-xs font-semibold mb-4">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>نخبة الفن السعودي 🌟</span>
+            <span>نخبة الفن السعودي </span>
           </div>
           <h1 className="text-3xl lg:text-5xl font-display font-bold text-[var(--color-on-surface)] mb-4">
             الأعمال المميزة
@@ -58,9 +57,9 @@ export default function FeaturedArtworksPage() {
           </div>
         ) : artworks.length === 0 ? (
           /* Empty State */
-          <div className="text-center py-20 px-4 bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)]/40 rounded-2xl max-w-xl mx-auto">
-            <div className="w-16 h-16 rounded-full bg-[#C5A880]/10 text-[#C5A880] flex items-center justify-center mx-auto mb-4">
-              <Star className="w-8 h-8 fill-[#C5A880]" />
+          <div className="text-center py-20 px-4 max-w-xl mx-auto">
+            <div className="w-16 h-16 rounded-full bg-[#C5A880]/10 text-yellow-500 flex items-center justify-center mx-auto mb-4">
+              <Star className="w-8 h-8 fill-yellow-500" />
             </div>
             <h2 className="text-xl font-display font-bold text-[var(--color-on-surface)] mb-2">
               لا توجد لوحات مميزة حالياً
@@ -69,7 +68,7 @@ export default function FeaturedArtworksPage() {
               ترقّ لباقة Opal Prestige وكن أول من يقدم لوحته المميزة ليراها جميع زوار منصة فُنون!
             </p>
             <Link to={ROUTES.SUBSCRIPTIONS}>
-              <Button variant="primary" icon={Sparkles}>
+              <Button variant="primary">
                 ترقية اشتراكك كفنان
               </Button>
             </Link>

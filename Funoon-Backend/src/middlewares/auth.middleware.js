@@ -2,6 +2,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const { UnauthorizedError, ForbiddenError } = require("../utils/api-error");
 const catchAsync = require("../utils/catch-async");
+const M = require("../utils/messages");
 
 const optionalAuth = catchAsync(async (req, res, next) => {
   let token;
@@ -38,9 +39,7 @@ const protect = catchAsync(async (req, res, next) => {
   }
 
   if (!token) {
-    throw new UnauthorizedError(
-      "You are not logged in. Please log in to get access.",
-    );
+    throw new UnauthorizedError(M.auth.notLoggedIn);
   }
 
   // Verify token
@@ -48,7 +47,7 @@ const protect = catchAsync(async (req, res, next) => {
   try {
     decoded = jwt.verify(token, process.env.JWT_SECRET);
   } catch (err) {
-    throw new UnauthorizedError("Invalid token. Please log in again.");
+    throw new UnauthorizedError(M.auth.invalidToken);
   }
 
   // Check if user still exists
@@ -56,20 +55,16 @@ const protect = catchAsync(async (req, res, next) => {
 
   if (!currentUser) {
     // ✅ الأول: user موجود؟
-    throw new UnauthorizedError(
-      "The user belonging to this token no longer exists.",
-    );
+    throw new UnauthorizedError(M.auth.userNotFound);
   }
 
   if (currentUser.isBanned) {
     // ✅ بعدين: محظور؟
-    throw new UnauthorizedError(
-      "حسابك محظور من المنصة. يرجى التواصل مع الدعم إذا كنت تعتقد أن هذا خطأ.",
-    );
+    throw new UnauthorizedError(M.auth.accountBanned);
   }
 
   if (!currentUser.isActive) {
-    throw new UnauthorizedError("This account has been deactivated.");
+    throw new UnauthorizedError(M.auth.accountDisabled);
   }
 
   if (currentUser.passwordChangedAt) {
@@ -78,15 +73,13 @@ const protect = catchAsync(async (req, res, next) => {
       10,
     );
     if (decoded.iat < changedTimestamp) {
-      throw new UnauthorizedError(
-        "User recently changed password. Please log in again.",
-      );
+      throw new UnauthorizedError(M.auth.passwordRecentlyChanged);
     }
   }
 
   // ✅ تحقق من تأكيد البريد — المستخدمون القدامى (emailVerified: true) يكملون عادي
   if (!currentUser.emailVerified) {
-    throw new UnauthorizedError("يرجى تأكيد بريدك الإلكتروني أولاً");
+    throw new UnauthorizedError(M.auth.emailNotVerified);
   }
 
   req.user = currentUser;
@@ -97,9 +90,7 @@ const protect = catchAsync(async (req, res, next) => {
 const restrictTo = (...roles) => {
   return (req, res, next) => {
     if (!roles.includes(req.user.role)) {
-      throw new ForbiddenError(
-        "You do not have permission to perform this action.",
-      );
+      throw new ForbiddenError(M.general.forbidden);
     }
     next();
   };

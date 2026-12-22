@@ -49,7 +49,6 @@ export default function ArtistArtworksPage() {
         setPage(1);
     };
 
-    // ✅ لو اللوحة مش APPROVED، الباك هيرجع رسالة واضحة تظهر كـ toast
     const handleToggle = (id) => {
         toggleMutation.mutate(id);
     };
@@ -60,6 +59,24 @@ export default function ArtistArtworksPage() {
             onSuccess: () => setArtworkToDelete(null),
         });
     };
+
+    // ✅ Smart Skeleton Loading
+    if (isLoading && artworks.length === 0) {
+        return (
+            <div className="space-y-6">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <div className="h-8 w-32 bg-[var(--color-surface-container-low)] rounded animate-pulse" />
+                        <div className="h-4 w-64 bg-[var(--color-surface-container-low)] rounded mt-2 animate-pulse" />
+                    </div>
+                    <div className="h-10 w-44 bg-[var(--color-surface-container-low)] rounded-lg animate-pulse" />
+                </div>
+
+                <LoadingState />
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">
@@ -98,20 +115,7 @@ export default function ArtistArtworksPage() {
             </div>
 
             {/* ═══ Content ═══ */}
-            {isLoading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {[...Array(6)].map((_, i) => (
-                        <div key={i} className="bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)]/40 rounded-xl overflow-hidden animate-pulse">
-                            <div className="aspect-[4/5] bg-[var(--color-surface-container-low)]" />
-                            <div className="p-4 space-y-2">
-                                <div className="h-4 w-2/3 bg-[var(--color-surface-container-low)] rounded" />
-                                <div className="h-3 w-1/2 bg-[var(--color-surface-container-low)] rounded" />
-                                <div className="h-5 w-1/3 bg-[var(--color-surface-container-low)] rounded" />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            ) : isError ? (
+            {isError ? (
                 <div className="text-center py-20">
                     <p className="text-[var(--color-on-surface-variant)] mb-4">تعذّر تحميل اللوحات</p>
                     <Button variant="outline" size="sm" icon={RefreshCw} onClick={() => refetch()}>إعادة المحاولة</Button>
@@ -146,7 +150,6 @@ export default function ArtistArtworksPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                         {artworks.map((artwork) => (
                             <div key={artwork._id} className="flex flex-col gap-2">
-                                {/* ✅ حالة اللوحة + سبب الأدمن */}
                                 <StatusNotice artwork={artwork} />
                                 <ArtworkCard
                                     artwork={artwork}
@@ -194,11 +197,95 @@ export default function ArtistArtworksPage() {
 }
 
 // ═══════════════════════════════════════════════════
+// ✅ Loading Skeleton - مطابقة للـ Layout الفعلي
+// ═══════════════════════════════════════════════════
+function LoadingState() {
+    return (
+        <div className="space-y-6 animate-pulse">
+            {/* ═══ Tabs Skeleton (7 تابز) ═══ */}
+            <div className="flex gap-1 border-b border-[var(--color-outline-variant)]/40 overflow-x-auto">
+                {[...Array(7)].map((_, i) => (
+                    <div key={i} className="relative px-4 py-3 whitespace-nowrap">
+                        <div className="h-4 w-24 bg-[var(--color-surface-container-low)] rounded" />
+                    </div>
+                ))}
+            </div>
+
+            {/* ═══ Artwork Cards Grid (6 كروت) ═══ */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {[...Array(6)].map((_, i) => (
+                    <div key={i} className="flex flex-col gap-2">
+                        {/* Status Notice Skeleton (50% من الكروت ليها notice) */}
+                        {i % 2 === 0 && (
+                            <div className="flex items-start gap-2 bg-[var(--color-surface-container-low)] rounded-lg px-3 py-2">
+                                <div className="w-3.5 h-3.5 bg-[var(--color-surface-container-lowest)] rounded shrink-0 mt-0.5" />
+                                <div className="flex-1 space-y-1">
+                                    <div className="h-3 w-3/4 bg-[var(--color-surface-container-lowest)] rounded" />
+                                    <div className="h-2.5 w-1/2 bg-[var(--color-surface-container-lowest)] rounded" />
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Artwork Card Skeleton */}
+                        <div className="bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)]/40 rounded-xl overflow-hidden">
+                            {/* Image Section - aspect-[4/5] */}
+                            <div className="aspect-[4/5] bg-[var(--color-surface-container-low)] relative">
+                                {/* Overlay Actions Skeleton */}
+                                <div className="absolute top-3 left-3 flex gap-2">
+                                    <div className="w-8 h-8 bg-[var(--color-surface-container-lowest)]/60 rounded-lg" />
+                                    <div className="w-8 h-8 bg-[var(--color-surface-container-lowest)]/60 rounded-lg" />
+                                </div>
+                                {/* Status Badge */}
+                                <div className="absolute top-3 right-3">
+                                    <div className="h-6 w-20 bg-[var(--color-surface-container-lowest)]/60 rounded-full" />
+                                </div>
+                            </div>
+
+                            {/* Content Section */}
+                            <div className="p-4 space-y-3">
+                                {/* Title + Category */}
+                                <div className="space-y-1.5">
+                                    <div className="h-5 w-3/4 bg-[var(--color-surface-container-low)] rounded" />
+                                    <div className="h-3 w-1/2 bg-[var(--color-surface-container-low)] rounded" />
+                                </div>
+
+                                {/* Price + Dimensions */}
+                                <div className="flex items-center justify-between pt-2">
+                                    <div className="space-y-1">
+                                        <div className="h-3 w-16 bg-[var(--color-surface-container-low)] rounded" />
+                                        <div className="h-5 w-24 bg-[var(--color-surface-container-low)] rounded" />
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                        <div className="w-3 h-3 bg-[var(--color-surface-container-low)] rounded" />
+                                        <div className="h-3 w-20 bg-[var(--color-surface-container-low)] rounded" />
+                                    </div>
+                                </div>
+
+                                {/* Action Buttons */}
+                                <div className="flex gap-2 pt-2 border-t border-[var(--color-outline-variant)]/20">
+                                    <div className="flex-1 h-9 bg-[var(--color-surface-container-low)] rounded-lg" />
+                                    <div className="w-9 h-9 bg-[var(--color-surface-container-low)] rounded-lg" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            {/* ═══ Pagination Skeleton ═══ */}
+            <div className="flex items-center justify-center gap-3 pt-4">
+                <div className="h-9 w-16 bg-[var(--color-surface-container-low)] rounded-lg" />
+                <div className="h-4 w-32 bg-[var(--color-surface-container-low)] rounded" />
+                <div className="h-9 w-16 bg-[var(--color-surface-container-low)] rounded-lg" />
+            </div>
+        </div>
+    );
+}
+
+// ═══════════════════════════════════════════════════
 // ✅ بانر حالة اللوحة (بيظهر فوق الكارت حسب الحالة)
 // ═══════════════════════════════════════════════════
 function StatusNotice({ artwork }) {
-    // if (artwork.isSold) return null;
-
     const s = artwork.approvalStatus;
 
     if (s === "PENDING_APPROVAL") {

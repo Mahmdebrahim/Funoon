@@ -127,7 +127,7 @@ export default function ArtworkCard({ artwork, onToggle, onDelete }) {
                             {isPrestige ? (
                                 <button
                                     onClick={() => {
-                                        if (isSold || s !== "APPROVED" || featureMutation.isPending || unfeatureMutation.isPending) return;
+                                        if (s !== "APPROVED" || featureMutation.isPending || unfeatureMutation.isPending) return;
                                         setMenuOpen(false);
                                         if (artwork.isFeatured) {
                                             unfeatureMutation.mutate(artwork._id);
@@ -135,9 +135,9 @@ export default function ArtworkCard({ artwork, onToggle, onDelete }) {
                                             featureMutation.mutate(artwork._id);
                                         }
                                     }}
-                                    disabled={isSold || s !== "APPROVED" || featureMutation.isPending || unfeatureMutation.isPending}
+                                    disabled={ s !== "APPROVED" || featureMutation.isPending || unfeatureMutation.isPending}
                                     className={`flex items-center gap-2 px-3 py-2 text-sm w-full text-right ${
-                                        isSold || s !== "APPROVED"
+                                        s !== "APPROVED"
                                             ? "text-stone-300 cursor-not-allowed"
                                             : "text-amber-700 hover:bg-amber-50 cursor-pointer font-medium"
                                     }`}

@@ -3,17 +3,18 @@ const Artwork = require("../models/Artwork");
 const { BadRequestError, NotFoundError } = require("../utils/api-error");
 const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
+const M = require("../utils/messages");
 
 // Toggle favorite (add/remove)
 const toggleFavorite = catchAsync(async (req, res, next) => {
   const { artworkId } = req.body;
 
   if (!artworkId) {
-    throw new BadRequestError("Artwork ID is required");
+    throw new BadRequestError(M.validation.artworkIdRequired);
   }
 
   const artwork = await Artwork.findById(artworkId);
-  if (!artwork) throw new NotFoundError("Artwork not found");
+  if (!artwork) throw new NotFoundError(M.artworks.notFound);
 
   // Check if already favorited
   const existingFavorite = await Favorite.findOne({
@@ -33,7 +34,7 @@ const toggleFavorite = catchAsync(async (req, res, next) => {
     return ApiResponse.success(
       res,
       { isFavorite: false },
-      "Removed from favorites",
+      M.favorites.removed,
     );
   }
 
@@ -41,7 +42,7 @@ const toggleFavorite = catchAsync(async (req, res, next) => {
   await Favorite.create({ user: req.user._id, artwork: artworkId });
   await Artwork.findByIdAndUpdate(artworkId, { $inc: { favoritesCount: 1 } });
 
-  return ApiResponse.success(res, { isFavorite: true }, "Added to favorites");
+  return ApiResponse.success(res, { isFavorite: true }, M.favorites.added);
 });
 
 // Get user's favorites
@@ -77,7 +78,7 @@ const getMyFavorites = catchAsync(async (req, res, next) => {
         limit: Number(limit),
       },
     },
-    "Favorites retrieved",
+    M.favorites.retrieved,
   );
 });
 
@@ -95,7 +96,7 @@ const checkFavoriteStatus = catchAsync(async (req, res, next) => {
     {
       isFavorite: !!favorite,
     },
-    "Favorite status checked",
+    M.favorites.statusChecked,
   );
 });
 
@@ -104,5 +105,3 @@ module.exports = {
   getMyFavorites,
   checkFavoriteStatus,
 };
-
-

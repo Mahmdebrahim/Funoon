@@ -29,6 +29,7 @@ const transactionSchema = new mongoose.Schema(
         "CREDIT_RELEASE", // Pending → Available on order completion
         "DEBIT_WITHDRAWAL", // Withdrawal processed
         "DEBIT_REFUND",
+        "DEBIT_CLAWBACK",
         "REFUND", // Order refunded
         "ADJUSTMENT", // Admin manual adjustment
       ],

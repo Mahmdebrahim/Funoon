@@ -38,4 +38,10 @@ export const reviewService = {
     const response = await api.patch(`/reviews/${reviewId}/hide`, { reason });
     return unwrap(response);
   },
+
+  unhideReview: async (reviewId) => {
+    const response = await api.patch(`/reviews/${reviewId}/unhide`);
+    return unwrap(response);
+  },
+
 };

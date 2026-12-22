@@ -1,5 +1,6 @@
 // src/models/BankAccount.js
 const mongoose = require("mongoose");
+const M = require("../utils/messages");
 
 const bankAccountSchema = new mongoose.Schema(
   {
@@ -7,7 +8,7 @@ const bankAccountSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      unique: true, // فنان واحد = حساب واحد
+      unique: true, 
     },
     accountHolder: {
       type: String,
@@ -23,7 +24,7 @@ const bankAccountSchema = new mongoose.Schema(
       uppercase: true,
       validate: {
         validator: (v) => /^SA\d{22}$/.test(v),
-        message: "Invalid Saudi IBAN format (SA + 22 digits)",
+        message: M.validation.ibanInvalid,
       },
     },
     bankName: {
@@ -42,7 +43,7 @@ const bankAccountSchema = new mongoose.Schema(
 );
 
 // Indexes
-bankAccountSchema.index({ user: 1 });
+// bankAccountSchema.index({ user: 1 });
 bankAccountSchema.index({ iban: 1 });
 
 module.exports = mongoose.model("BankAccount", bankAccountSchema);

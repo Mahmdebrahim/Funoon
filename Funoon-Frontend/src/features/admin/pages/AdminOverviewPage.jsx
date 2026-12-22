@@ -23,10 +23,8 @@ const PERIODS = [
   { value: "365d", label: "سنة" },
 ];
 
-// نص الفترة (للأزرار والعناوين)
 const PERIOD_LABELS = { "7d": "٧ أيام", "30d": "٣٠ يوم", "90d": "٩٠ يوم", "365d": "سنة" };
 
-// ✅ ذكي: يغير شكل الليبل حسب عدد الأيام
 const makeTickFormatter = (days) => (key) => {
   if (!key) return "";
   const d = new Date(key);
@@ -153,7 +151,6 @@ export default function AdminOverviewPage() {
           sub={`${overview.totalBuyers} مشترى · ${overview.totalArtists} فنان`}
           accent="text-blue-600"
         />
-        {/* ✅ تم تغيير النص */}
         <StatCard
           icon={UserPlus}
           label={`مستخدمون جدد (${periodLabel})`}
@@ -186,7 +183,6 @@ export default function AdminOverviewPage() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" />
-                {/* ✅ minTickGap يمنع التزاحم تلقائياً */}
                 <XAxis
                   dataKey="date"
                   tick={{ fontSize: 10 }}
@@ -285,7 +281,6 @@ export default function AdminOverviewPage() {
 
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
-          {/* ✅ تم تغيير النص */}
           <h3 className="text-sm font-body font-semibold text-on-surface mb-4 flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-emerald-600" /> المستخدمون الجدد (آخر {periodLabel})
           </h3>
@@ -303,7 +298,6 @@ export default function AdminOverviewPage() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" />
-                {/* ✅ تم حذف interval={0} وإضافة minTickGap */}
                 <XAxis
                   dataKey="key"
                   tick={{ fontSize: 9 }}
@@ -330,10 +324,8 @@ export default function AdminOverviewPage() {
           </div>
         </div>
 
-        {/* Funnel - مررنا pd.days */}
         <OrdersHealthCard health={growth?.ordersHealth} days={pd?.days || 30} />
 
-        {/* Top Cities */}
         <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
           <h3 className="text-sm font-body font-semibold text-on-surface mb-4 flex items-center gap-2">
             <MapPin className="w-4 h-4 text-blue-500" /> أكثر المدن شراءً
@@ -367,7 +359,7 @@ export default function AdminOverviewPage() {
   );
 }
 
-// ═══ Funnel Card - أضفنا days كـ prop ═══
+// ═══ Funnel Card ═══
 function OrdersHealthCard({ health, days = 30 }) {
   const series = health?.series || [];
   const cancelRate = health?.cancelRate || 0;
@@ -378,7 +370,6 @@ function OrdersHealthCard({ health, days = 30 }) {
   return (
     <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
       <div className="flex items-center justify-between mb-4">
-        {/* ✅ تم تغيير النص */}
         <h3 className="text-sm font-body font-semibold text-on-surface">
           صحة الطلبات (آخر {periodLabel})
         </h3>
@@ -390,7 +381,6 @@ function OrdersHealthCard({ health, days = 30 }) {
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={series}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" />
-            {/* ✅ تم حذف interval={0} وإضافة minTickGap */}
             <XAxis
               dataKey="key"
               tick={{ fontSize: 9 }}
@@ -438,19 +428,163 @@ function StatCard({ icon: Icon, label, value, sub, trend, accent = "text-primary
   );
 }
 
-// ═══ Loading ═══
+// ═══ Loading Skeleton ═══
 function LoadingState() {
   return (
-    <div className="space-y-6">
-      <div className="h-10 w-64 bg-surface-container animate-pulse" />
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-        {[...Array(6)].map((_, i) => (
-          <div key={i} className="h-32 bg-surface-container animate-pulse" />
+    <div className="space-y-6 animate-pulse">
+      {/* ═══ Header + Period Selector ═══ */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="h-8 w-48 bg-surface-container-low rounded" />
+          <div className="h-4 w-64 bg-surface-container-low rounded mt-2" />
+        </div>
+        <div className="flex gap-1 bg-surface-container-low p-1 border border-outline-variant/40 rounded">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="px-4 py-1.5">
+              <div className="h-4 w-16 bg-surface-container-low rounded" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ═══ Alerts Skeleton ═══ */}
+      <div className="grid md:grid-cols-2 gap-4">
+        {[...Array(2)].map((_, i) => (
+          <div key={i} className="flex items-center gap-3 p-4 bg-surface-container-lowest border border-outline-variant/40 rounded-lg">
+            <div className="w-5 h-5 bg-surface-container-low rounded shrink-0" />
+            <div className="flex-1 space-y-2">
+              <div className="h-4 w-48 bg-surface-container-low rounded" />
+              <div className="h-3 w-36 bg-surface-container-low rounded" />
+            </div>
+            <div className="w-4 h-4 bg-surface-container-low rounded" />
+          </div>
         ))}
       </div>
+
+      {/* ═══ KPI Cards (6 كروت) ═══ */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        {[...Array(6)].map((_, i) => (
+          <div key={i} className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+            <div className="flex items-center justify-between mb-3">
+              <div className="w-9 h-9 bg-surface-container-low rounded" />
+              <div className="h-4 w-12 bg-surface-container-low rounded" />
+            </div>
+            <div className="h-3 w-20 bg-surface-container-low rounded mb-1" />
+            <div className="h-8 w-24 bg-surface-container-low rounded mb-2" />
+            <div className="h-3 w-32 bg-surface-container-low rounded" />
+          </div>
+        ))}
+      </div>
+
+      {/* ═══ Charts Row ═══ */}
       <div className="grid lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 h-72 bg-surface-container animate-pulse" />
-        <div className="h-72 bg-surface-container animate-pulse" />
+        <div className="lg:col-span-2 bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+          <div className="h-5 w-48 bg-surface-container-low rounded mb-4" />
+          <div className="h-64 bg-surface-container-low rounded" />
+        </div>
+        <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+          <div className="h-5 w-32 bg-surface-container-low rounded mb-4" />
+          <div className="h-48 bg-surface-container-low rounded" />
+          <div className="flex flex-wrap gap-2 mt-3 justify-center">
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="flex items-center gap-1">
+                <div className="w-2 h-2 bg-surface-container-low rounded-full" />
+                <div className="h-3 w-16 bg-surface-container-low rounded" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ Top Artists + Recent Orders ═══ */}
+      <div className="grid lg:grid-cols-3 gap-4">
+        <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+          <div className="h-5 w-40 bg-surface-container-low rounded mb-4" />
+          <div className="space-y-4">
+            {[...Array(5)].map((_, i) => (
+              <div key={i}>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="h-4 w-32 bg-surface-container-low rounded" />
+                  <div className="h-3 w-16 bg-surface-container-low rounded" />
+                </div>
+                <div className="h-1.5 bg-surface-container-low rounded-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-2 bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+          <div className="h-5 w-24 bg-surface-container-low rounded mb-4" />
+          <div className="overflow-x-auto">
+            <div className="w-full text-sm">
+              <div className="flex gap-4 pb-3 border-b border-outline-variant/30">
+                {[...Array(5)].map((_, i) => (
+                  <div key={i} className="h-3 w-20 bg-surface-container-low rounded" />
+                ))}
+              </div>
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="flex gap-4 py-3 border-b border-outline-variant/20 last:border-0">
+                  <div className="h-4 w-16 bg-surface-container-low rounded" />
+                  <div className="h-4 w-24 bg-surface-container-low rounded" />
+                  <div className="h-4 w-24 bg-surface-container-low rounded" />
+                  <div className="h-4 w-16 bg-surface-container-low rounded" />
+                  <div className="h-6 w-20 bg-surface-container-low rounded" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ Bottom Row: Users + Health + Cities ═══ */}
+      <div className="grid lg:grid-cols-3 gap-4">
+        <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+          <div className="h-5 w-40 bg-surface-container-low rounded mb-4" />
+          <div className="h-52 bg-surface-container-low rounded" />
+          <div className="flex gap-4 justify-center mt-3">
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 bg-surface-container-low rounded-sm" />
+              <div className="h-4 w-12 bg-surface-container-low rounded" />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 bg-surface-container-low rounded-sm" />
+              <div className="h-4 w-12 bg-surface-container-low rounded" />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+          <div className="flex items-center justify-between mb-4">
+            <div className="h-5 w-32 bg-surface-container-low rounded" />
+            <div className="h-4 w-20 bg-surface-container-low rounded" />
+          </div>
+          <div className="h-52 bg-surface-container-low rounded" />
+          <div className="flex gap-4 justify-center mt-3">
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 bg-surface-container-low rounded-sm" />
+              <div className="h-4 w-16 bg-surface-container-low rounded" />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 bg-surface-container-low rounded-sm" />
+              <div className="h-4 w-16 bg-surface-container-low rounded" />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-surface-container-lowest border border-outline-variant/40 p-5 rounded-lg">
+          <div className="h-5 w-40 bg-surface-container-low rounded mb-4" />
+          <div className="space-y-4">
+            {[...Array(5)].map((_, i) => (
+              <div key={i}>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="h-4 w-32 bg-surface-container-low rounded" />
+                  <div className="h-3 w-24 bg-surface-container-low rounded" />
+                </div>
+                <div className="h-1.5 bg-surface-container-low rounded-full" />
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

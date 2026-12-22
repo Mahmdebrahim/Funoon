@@ -25,9 +25,11 @@ const auditLogSchema = new mongoose.Schema(
         "REJECT_ARTWORK",
         "SUSPEND_ARTWORK",
         "UNSUSPEND_ARTWORK",
+        "HARD_DELETE_ARTWORK",
+        "FORCE_CANCEL_ORDER"
       ],
     },
-    targetType: { type: String, required: true }, // "user" | "order" | "withdrawal" | "bankAccount"
+    targetType: { type: String, required: true }, 
     targetId: { type: mongoose.Schema.Types.ObjectId, required: true },
     details: { type: mongoose.Schema.Types.Mixed },
     ip: { type: String },

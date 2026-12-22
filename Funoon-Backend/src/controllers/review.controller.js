@@ -10,6 +10,7 @@ const {
 } = require("../utils/api-error");
 const ApiResponse = require("../utils/api-response");
 const catchAsync = require("../utils/catch-async");
+const M = require("../utils/messages");
 
 // @desc    Create a review for a completed order
 // @route   POST /api/v1/reviews
@@ -28,7 +29,9 @@ const createReview = catchAsync(async (req, res, next) => {
   // Check comment length if provided
   const trimmedComment = comment ? comment.trim() : "";
   if (trimmedComment.length > 0 && trimmedComment.length < 3) {
-    throw new BadRequestError("التعليق يجب أن يكون 3 حروف على الأقل عند كتابته");
+    throw new BadRequestError(
+      "التعليق يجب أن يكون 3 حروف على الأقل عند كتابته",
+    );
   }
   if (trimmedComment.length > 500) {
     throw new BadRequestError("التعليق لا يمكن أن يتجاوز 500 حرف");
@@ -54,7 +57,9 @@ const createReview = catchAsync(async (req, res, next) => {
   const completedDate = order.completedAt || order.updatedAt;
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
   if (Date.now() - new Date(completedDate).getTime() > thirtyDaysMs) {
-    throw new BadRequestError("انتهت مهلة التقييم (30 يوماً من تاريخ إكمال الطلب)");
+    throw new BadRequestError(
+      "انتهت مهلة التقييم (30 يوماً من تاريخ إكمال الطلب)",
+    );
   }
 
   // Check duplicate review for this order
@@ -79,7 +84,6 @@ const createReview = catchAsync(async (req, res, next) => {
 });
 
 // @desc    Get public artist reviews with summary & distribution
-// @desc    Get public artist reviews with summary & distribution
 // @route   GET /api/v1/artists/:artistId/reviews
 // @access  Public (Admin can see hidden reviews)
 const getArtistReviews = catchAsync(async (req, res, next) => {
@@ -93,14 +97,14 @@ const getArtistReviews = catchAsync(async (req, res, next) => {
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
   const skip = (page - 1) * limit;
 
-  const isAdmin = req.user && req.user.role === "admin";
   const filter = {
     reviewedArtist: artistId,
   };
+
+  const isAdmin = req.user && req.user.role === "admin";
   if (!isAdmin) {
     filter.isHidden = false;
   }
-
   const total = await Review.countDocuments(filter);
 
   const reviews = await Review.find(filter)
@@ -159,7 +163,7 @@ const getArtistReviews = catchAsync(async (req, res, next) => {
         pages: Math.ceil(total / limit) || 1,
       },
     },
-    "تم جلب التقييمات بنجاح"
+    "تم جلب التقييمات بنجاح",
   );
 });
 
@@ -193,7 +197,7 @@ const getMyReviews = catchAsync(async (req, res, next) => {
         pages: Math.ceil(total / limit) || 1,
       },
     },
-    "تم جلب تقييماتك بنجاح"
+    "تم جلب تقييماتك بنجاح",
   );
 });
 
@@ -215,7 +219,9 @@ const updateReview = catchAsync(async (req, res, next) => {
   // Check 7-day edit window
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
   if (Date.now() - new Date(review.createdAt).getTime() > sevenDaysMs) {
-    throw new BadRequestError("انتهت مهلة تعديل التقييم (7 أيام من تاريخ الإنشاء)");
+    throw new BadRequestError(
+      "انتهت مهلة تعديل التقييم (7 أيام من تاريخ الإنشاء)",
+    );
   }
 
   const { rating, comment } = req.body;
@@ -230,7 +236,9 @@ const updateReview = catchAsync(async (req, res, next) => {
   if (comment !== undefined) {
     const trimmed = comment ? comment.trim() : "";
     if (trimmed.length > 0 && trimmed.length < 3) {
-      throw new BadRequestError("التعليق يجب أن يكون 3 حروف على الأقل عند كتابته");
+      throw new BadRequestError(
+        "التعليق يجب أن يكون 3 حروف على الأقل عند كتابته",
+      );
     }
     if (trimmed.length > 500) {
       throw new BadRequestError("التعليق لا يمكن أن يتجاوز 500 حرف");
@@ -253,8 +261,8 @@ const hideReview = catchAsync(async (req, res, next) => {
     throw new BadRequestError("سبب الإخفاء إجباري");
   }
 
-  if (reason.trim().length < 10) {
-    throw new BadRequestError("سبب الإخفاء يجب أن يكون 10 حروف على الأقل");
+  if (reason.trim().length < 5) {
+    throw new BadRequestError("سبب الإخفاء يجب أن يكون 5 حروف على الأقل");
   }
 
   const review = await Review.findById(req.params.id);
@@ -317,4 +325,3 @@ module.exports = {
   hideReview,
   unhideReview,
 };
-

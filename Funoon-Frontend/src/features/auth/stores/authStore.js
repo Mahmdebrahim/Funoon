@@ -4,13 +4,16 @@ import { persist } from "zustand/middleware";
 import axios from "axios";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1";
-
 let _refreshPromise = null;
 
 export let sharedQueryClient = null;
+
 export function setSharedQueryClient(client) {
   sharedQueryClient = client;
 }
+
+const isRateLimited = (err) =>
+  err?.response?.status === 429 || err?.status === 429;
 
 export const useAuthStore = create(
   persist(
@@ -79,19 +82,27 @@ export const useAuthStore = create(
         if (!token) {
           try {
             await get()._refreshSilently();
-          } catch {
+          } catch (err) {
+            if (isRateLimited(err)) return;
             set({ user: null, accessToken: null, isAuthenticated: false });
           }
           return;
         }
 
+        // ─── فيه token: جرب /auth/me الأول ───
         try {
           const user = await get()._fetchUser(token);
           set({ user, isAuthenticated: true });
-        } catch {
+        } catch (fetchErr) {
+          // ✅ /auth/me رجع 429 — سيب الجلسة، ومتناديش refresh (متزودش ازدحام)
+          if (isRateLimited(fetchErr)) return;
+
           try {
             await get()._refreshSilently();
-          } catch {
+          } catch (refreshErr) {
+            // ✅ الـ refresh فشل بـ 429 — سيب الجلسة
+            if (isRateLimited(refreshErr)) return;
+
             localStorage.removeItem("accessToken");
             set({ user: null, accessToken: null, isAuthenticated: false });
           }
@@ -119,6 +130,8 @@ export const useAuthStore = create(
             set({ user, accessToken: newToken, isAuthenticated: true });
           })
           .catch((err) => {
+            if (err?.response?.status === 429 || err?.status === 429) throw err;
+
             localStorage.removeItem("accessToken");
             set({ user: null, accessToken: null, isAuthenticated: false });
             throw err;
@@ -140,3 +153,4 @@ export const useAuthStore = create(
     },
   ),
 );
+

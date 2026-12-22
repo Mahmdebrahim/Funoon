@@ -29,8 +29,9 @@ export default function DeleteArtworkModal({ artwork, isPending, onConfirm, onCa
                         onClick={onConfirm}
                         disabled={isPending}
                         variant="danger"
+                        isLoading={isPending}
                     >
-                        {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                        {/* {isPending && <Loader2 className="w-4 h-4 animate-spin" />} */}
                         <span>حذف نهائياً</span>
                     </Button>
                     <Button variant="ghost" fullWidth onClick={onCancel} disabled={isPending}>

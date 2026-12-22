@@ -6,6 +6,8 @@ const {
   purchaseSubscription,
   getMySubscription,
   getMySubscriptionPayments,
+  getSubscriptionQuote,
+  getCheckoutDetails
 } = require("../controllers/subscription.controller");
 const { protect } = require("../middlewares/auth.middleware");
 const validate = require("../middlewares/validation.middleware");
@@ -29,5 +31,6 @@ router.get("/my", getMySubscription);
 
 // Get my payment history
 router.get("/my/payments", getMySubscriptionPayments);
-
+router.get("/quote/:planId", protect, getSubscriptionQuote);
+router.get("/checkout-details/:invoiceId", protect, getCheckoutDetails);
 module.exports = router;
